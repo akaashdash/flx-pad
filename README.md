@@ -70,6 +70,8 @@ Extra mappings (Extended and rekordbox-style) are in [mappings/](mappings/README
 
 The pads are blank, as on the FLX4. Pads are numbered 1-4 on the top row and 5-8 below.
 There are four mode buttons, as on the FLX4; holding that deck's SHIFT selects the mode printed underneath.
+The button's light stays on for its own mode and blinks for the SHIFT mode. (Pioneer's manual does not
+describe these lights, so this has not been checked against the hardware.)
 
 | Mode | Pads 1-8 |
 | --- | --- |

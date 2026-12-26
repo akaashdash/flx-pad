@@ -181,7 +181,7 @@ struct PadsView: View {
                 MIDI.shared.note(FLX4.deckNote(deck), sent.modeNote, down)
             }
             v.shiftTitle = { mode.shifted.label(Profile.current) }
-            v.shiftActive = { current() == mode.shifted }
+            v.blinking = { current() == mode.shifted }
             if mode == .padFX1 { v.dimmed = { !Profile.current.supports(.padFX) } }
             return v
         }

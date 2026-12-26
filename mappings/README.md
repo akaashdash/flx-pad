@@ -52,3 +52,17 @@ uv run --no-project tools/test_all.py --app   # also the app's tests in the simu
 ```
 
 The Mixxx checks read settings, not sound. They close and reopen Mixxx, and restore its settings.
+
+## Shift functions that differ from rekordbox
+
+Skipped on purpose. Do not rely on the app's behaviour for these when moving to rekordbox.
+
+| Control | rekordbox | Here |
+| --- | --- | --- |
+| SHIFT + PLAY | stutter from the temporary cue (could be added) | nothing |
+| SHIFT + headphone CUE | tap tempo (could be added) | quantize (Built-in); the other mappings have their own action |
+| SHIFT + CUE/LOOP CALL | delete or save a cue or loop | jumps 32 beats |
+| SHIFT + 4 BEAT/EXIT | set the nearest loop as active | the mapping's own loop action |
+| SHIFT + LOAD | sort the track list | differs |
+| SMART CFX, with or without SHIFT | on/off, change effect | nothing |
+| SHIFT + faders | fader start | not in the app |

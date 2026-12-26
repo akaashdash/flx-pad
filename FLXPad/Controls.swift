@@ -56,12 +56,15 @@ final class PadView: ControlView {
     private let latching: Bool
     private let lit: () -> Bool
     private let title: (() -> String)?
-    /// The SHIFT function printed under the button, and whether it is the one in use.
+    /// The SHIFT function printed under the button.
     var shiftTitle: (() -> String)?
-    var shiftActive: () -> Bool = { false }
+    /// While true the light blinks instead of staying on.
+    var blinking: () -> Bool = { false } { didSet { startBlinkTimer() } }
+    private var blinkTimer: Timer?
+    private var blinkOn: Bool { Int(CACurrentMediaTime() * 2) % 2 == 0 }
     private let onChange: (Bool) -> Void
     override var accessibilityValue: String? {
-        get { latched || lit() || ledOn ? "lit" : "off" }
+        get { blinking() ? "blinking" : latched || lit() || ledOn ? "lit" : "off" }
         set {}
     }
 
@@ -80,6 +83,20 @@ final class PadView: ControlView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    deinit { blinkTimer?.invalidate() }
+
+    private func startBlinkTimer() {
+        blinkTimer?.invalidate()
+        var shown = true
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = !self.blinking() || self.blinkOn
+            if now != shown { shown = now; self.setNeedsDisplay() }
+        }
+        RunLoop.main.add(timer, forMode: .common) // keeps blinking while a finger is down
+        blinkTimer = timer
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         down = true
         if latching { latched.toggle(); onChange(latched) } else { onChange(true) }
@@ -94,7 +111,7 @@ final class PadView: ControlView {
     }
 
     override func draw(_ rect: CGRect) {
-        let on = latched || lit() || ledOn
+        let on = blinking() ? blinkOn : latched || lit() || ledOn
         let r = bounds.insetBy(dx: 1.5, dy: 1.5)
         let path = UIBezierPath(roundedRect: r, cornerRadius: 7)
         (on ? color : color.withAlphaComponent(down ? 0.4 : 0.14)).setFill()
@@ -109,8 +126,8 @@ final class PadView: ControlView {
         }
         let inner = r.insetBy(dx: 3, dy: 3)
         let (top, bottom) = inner.divided(atDistance: inner.height * 0.55, from: .minYEdge)
-        drawText(title?() ?? label, in: top, color: text.withAlphaComponent(shiftActive() ? 0.45 : 1))
-        drawText(shiftTitle(), in: bottom, size: 9, color: text.withAlphaComponent(shiftActive() ? 1 : 0.55))
+        drawText(title?() ?? label, in: top, color: text)
+        drawText(shiftTitle(), in: bottom, size: 9, color: text)
     }
 }
 

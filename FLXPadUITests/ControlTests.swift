@@ -151,6 +151,16 @@ final class ControlTests: XCTestCase {
         _ = bridge.drain()
     }
 
+    /// The board's mode light stays on for the button's own mode and blinks for its SHIFT mode.
+    func testModeLightBlinksForShiftModes() {
+        let button = control("d1.mode.beatJump")
+        selectMode("d1", "beatJump", false, "90", "20")
+        XCTAssertEqual(button.value as? String, "lit")
+        selectMode("d1", "beatJump", true, "90", "6D")
+        XCTAssertEqual(button.value as? String, "blinking")
+        XCTAssertEqual(control("d1.mode.hotCue").value as? String, "off")
+    }
+
     func testEveryPadModeOnBothDecks() {
         let modes: [(String, Bool, String, Int)] = [
             ("hotCue", false, "1B", 0x00), ("padFX1", false, "1E", 0x10), ("beatJump", false, "20", 0x20),
