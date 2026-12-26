@@ -36,11 +36,13 @@ enum FLX4 {
     static func filter(_ deck: Int) -> UInt8 { 0x17 + UInt8(deck) }
     static let browse = Key(note: 0x40, shifted: 0x64) // CC, relative: 0x01 down, 0x7F up
     static let browsePress = Key(note: 0x41, shifted: 0x42)
-    static func load(_ deck: Int) -> UInt8 { 0x46 + UInt8(deck) }
+    static func load(_ deck: Int) -> Key { Key(note: 0x46 + UInt8(deck), shifted: deck == 0 ? 0x68 : 0x7A) }
+    static let smartCFX = Key(note: 0x00, shifted: 0x08)
+    static let masterLevel: UInt8 = 0x08, headphoneLevel: UInt8 = 0x0D // 14-bit CCs
 
     // Beat FX (fxNote / fxCC)
     static let fxSelect = Key(note: 0x63, shifted: 0x64)
-    static let fxLeft: UInt8 = 0x4A, fxRight: UInt8 = 0x4B
+    static let fxLeft = Key(note: 0x4A, shifted: 0x66), fxRight = Key(note: 0x4B, shifted: 0x6B)
     static let fxOnOff = Key(note: 0x47, shifted: 0x43)
     static let fxLevel: UInt8 = 0x02 // 7-bit
     /// CH1 / CH2 position of the Beat FX channel lever: (status, note).
@@ -52,26 +54,52 @@ enum FLX4 {
     /// Mixxx scratches at 720 jog ticks per platter revolution.
     static let jogTicksPerTurn = 720.0
 
+    /// The eight pad modes, in hardware order: four buttons, then the same four with SHIFT.
     enum PadMode: Int, CaseIterable {
-        case hotCue, beatJump, sampler, stems, beatLoop, keyShift
+        case hotCue, padFX1, beatJump, sampler, stems, padFX2, beatLoop, keyShift
 
-        var label: String { ["HOT CUE", "BEAT JUMP", "SAMPLER", "STEMS", "BEAT LOOP", "KEY SHIFT"][rawValue] }
+        /// The Keyboard button (`stems`) is Stems in Mixxx's own mapping and Extended.
+        func label(_ profile: Profile = .builtIn) -> String {
+            if self == .stems, profile == .rekordbox { return "KEYBOARD" }
+            return ["HOT CUE", "PAD FX 1", "BEAT JUMP", "SAMPLER", "STEMS", "PAD FX 2", "BEAT LOOP", "KEY SHIFT"][rawValue]
+        }
+
         /// Note of the mode button (deckNote). The bottom row is SHIFT + top row on the hardware.
-        var modeNote: UInt8 { [0x1B, 0x20, 0x22, 0x69, 0x6D, 0x6F][rawValue] }
+        var modeNote: UInt8 { [0x1B, 0x1E, 0x20, 0x22, 0x69, 0x6B, 0x6D, 0x6F][rawValue] }
         /// Note of pad 1; pad n sends firstPad + n - 1 on padStatus.
-        var firstPad: UInt8 { [0x00, 0x20, 0x30, 0x40, 0x60, 0x70][rawValue] }
+        var firstPad: UInt8 { UInt8(rawValue * 0x10) }
 
-        /// What pad `index` (0-7) does in Mixxx's FLX4 mapping.
-        func padLabel(_ index: Int, deck: Int) -> String {
+        /// What pad `index` (0-7) does in the profile's mapping.
+        func padLabel(_ index: Int, deck: Int, profile: Profile = .builtIn) -> String {
+            let semitones = profile == .builtIn
+                ? ["0", "+1", "+2", "+3", "-3", "-2", "-1", "0"]
+                : ["+4", "+5", "+6", "+7", "0", "+1", "+2", "+3"]
             switch self {
             case .hotCue: return "CUE \(index + 1)"
+            case .padFX1, .padFX2:
+                guard profile.supports(.padFX) else { return "—" }
+                if profile == .rekordbox {
+                    return PadFXNames.label(bank: self == .padFX1 ? 0 : 1, index: index)
+                }
+                return "FX \(index + 1)"
             case .beatJump: return ["◀ 1", "1 ▶", "◀ 2", "2 ▶", "◀ 4", "4 ▶", "◀ 8", "8 ▶"][index]
             case .sampler: return "S\([1, 2, 3, 4, 9, 10, 11, 12][index] + deck * 4)"
-            case .stems: return index < 4 ? "STEM \(index + 1)" : "FX \(index - 3)"
+            case .stems:
+                if profile == .rekordbox { return semitones[index] }
+                return index < 4 ? "STEM \(index + 1)" : (profile == .extended ? "SOLO \(index - 3)" : "FX \(index - 3)")
             case .beatLoop: return ["1/4", "1/2", "1", "2", "4", "8", "16", "32"][index]
-            case .keyShift: return ["0", "+1", "+2", "+3", "-3", "-2", "-1", "0"][index]
+            case .keyShift: return semitones[index]
             }
         }
+    }
+
+    /// Pad FX names of the rekordbox-style mapping, in the order of its effect table.
+    enum PadFXNames {
+        static let banks = [
+            ["ECHO 1/4", "ECHO 1/2", "ECHO 1", "REVERB", "FLANGER", "PHASER", "FILTER", "CRUSH"],
+            ["ROLL 1/16", "ROLL 1/8", "ROLL 1/4", "ROLL 1/2", "TRANS 1/4", "TRANS 1/2", "BRAKE", "SPINBACK"],
+        ]
+        static func label(bank: Int, index: Int) -> String { banks[bank][index] }
     }
 
     /// Fader position (1 = top) -> tempo value. The hardware sends its minimum at the top ("-")

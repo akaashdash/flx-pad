@@ -6,6 +6,8 @@ class ControlView: UIView {
     let label: String
     /// The incoming MIDI key this control displays (LED / meter); nil = none.
     var led: () -> UInt16? = { nil }
+    /// True while the current profile's mapping ignores this control.
+    var dimmed: () -> Bool = { false }
 
     override var accessibilityValue: String? {
         get { ledOn ? "lit" : "off" }
@@ -24,7 +26,13 @@ class ControlView: UIView {
 
     @objc private func ledChanged(_ n: Notification) {
         if let key = n.object as? UInt16, key != led() { return }
+        alpha = dimmed() ? 0.35 : 1
         setNeedsDisplay()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        alpha = dimmed() ? 0.35 : 1
     }
 
     var ledOn: Bool { led().map { MIDI.shared.value($0) > 0 } ?? false }

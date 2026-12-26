@@ -12,6 +12,7 @@ final class BridgeTests: XCTestCase {
         continueAfterFailure = true
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication()
+        app.launchArguments = ["-profile", "builtIn"]
         app.launch()
         let linked = NSPredicate(format: "label CONTAINS 'Simulator bridge'")
         wait(for: [expectation(for: linked, evaluatedWith: app.staticTexts["status"])], timeout: 20)
@@ -19,6 +20,18 @@ final class BridgeTests: XCTestCase {
         let fader = control("d1.volume")
         fader.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
             .press(forDuration: 0.05, thenDragTo: fader.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1.2)))
+        // A track left at its end ignores play and loops, so go back to the start (SHIFT + CUE).
+        control("d1.shift").tap()
+        control("d1.cue").tap()
+        control("d1.shift").tap()
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+
+    /// Leaves deck 1 stopped and SHIFT released, even after a failed test.
+    override func tearDown() {
+        guard let app, app.state == .runningForeground else { return }
+        if isLit("d1.shift") { control("d1.shift").tap() }
+        if isLit("d1.play") { control("d1.play").tap() }
     }
 
     private func control(_ id: String) -> XCUIElement {
@@ -27,11 +40,11 @@ final class BridgeTests: XCTestCase {
 
     private func isLit(_ id: String) -> Bool { control(id).value as? String == "lit" }
 
+    /// Polls, because XCTest's predicate expectations hang here when the condition never comes true.
     private func expect(_ id: String, lit: Bool, _ step: String, line: UInt = #line) {
-        let predicate = NSPredicate(format: "value == %@", lit ? "lit" : "off")
-        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: control(id))
-        let result = XCTWaiter().wait(for: [expectation], timeout: 5)
-        XCTAssertEqual(result, .completed, "\(id) should be \(lit ? "lit" : "off") \(step)", line: line)
+        let deadline = Date().addingTimeInterval(5)
+        while isLit(id) != lit, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertEqual(isLit(id), lit, "\(id) \(step)", line: line)
     }
 
     /// Taps a toggle twice: it must change, then change back.

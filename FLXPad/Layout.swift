@@ -24,19 +24,24 @@ struct Control<V: UIView>: UIViewRepresentable {
 
 struct ContentView: View {
     @ObservedObject private var midi = MIDI.shared
+    @AppStorage(Profile.key) private var profile = Profile.builtIn
 
     var body: some View {
         HStack(spacing: 10) {
             DeckView(deck: 0)
-            MixerView(peers: midi.peers).frame(width: 330)
+            MixerView(peers: midi.peers, profile: $profile).frame(width: 330)
             DeckView(deck: 1)
         }
         .padding(10)
         .background(Color(white: 0.06).ignoresSafeArea())
+        .preferredColorScheme(.dark)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .all)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onChange(of: profile) { _ in // repaint labels and dimming
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .ledChanged, object: nil) }
+        }
     }
 }
 
@@ -151,9 +156,9 @@ struct PadsView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ForEach([0, 3], id: \.self) { row in
+            ForEach([0, 4], id: \.self) { row in
                 HStack(spacing: 6) {
-                    ForEach(modes[row..<row + 3], id: \.self) { modeButton($0) }
+                    ForEach(modes[row..<row + 4], id: \.self) { modeButton($0) }
                 }
                 .frame(height: 30)
             }
@@ -167,20 +172,23 @@ struct PadsView: View {
 
     private func modeButton(_ mode: FLX4.PadMode) -> some View {
         Control("d\(deck + 1).mode.\(mode)") {
-            PadView(mode.label, color: mode.color, lit: { decks[deck].padMode == mode }) { down in
+            let v = PadView("", color: mode.color, lit: { decks[deck].padMode == mode },
+                            title: { mode.label(Profile.current) }) { down in
                 if down {
                     decks[deck].padMode = mode
                     NotificationCenter.default.post(name: .ledChanged, object: nil) // repaint pads for the new mode
                 }
                 MIDI.shared.note(FLX4.deckNote(deck), mode.modeNote, down)
             }
+            if mode == .padFX1 || mode == .padFX2 { v.dimmed = { !Profile.current.supports(.padFX) } }
+            return v
         }
     }
 
     private func pad(_ index: Int) -> some View {
         var sent = (status: UInt8(0), note: UInt8(0))
         return Control("d\(deck + 1).pad\(index + 1)") {
-            let v = PadView("", color: .systemGray, title: { decks[deck].padMode.padLabel(index, deck: deck) }) { down in
+            let v = PadView("", color: .systemGray, title: { decks[deck].padMode.padLabel(index, deck: deck, profile: Profile.current) }) { down in
                 if down {
                     let state = decks[deck]
                     sent = (FLX4.padStatus(deck, shift: state.shift), state.padMode.firstPad + UInt8(index))
@@ -195,7 +203,8 @@ struct PadsView: View {
 
 extension FLX4.PadMode {
     var color: UIColor {
-        [UIColor.systemPink, .systemBlue, .systemPurple, .systemGreen, .systemYellow, .systemTeal][rawValue]
+        [UIColor.systemPink, .systemIndigo, .systemBlue, .systemPurple,
+         .systemGreen, .systemIndigo, .systemYellow, .systemTeal][rawValue]
     }
 }
 
@@ -203,6 +212,7 @@ extension FLX4.PadMode {
 
 struct MixerView: View {
     let peers: [String]
+    @Binding var profile: Profile
 
     var body: some View {
         VStack(spacing: 8) {
@@ -212,8 +222,14 @@ struct MixerView: View {
                 .lineLimit(1)
                 .accessibilityIdentifier("status")
 
+            Picker("Mapping", selection: $profile) {
+                ForEach(Profile.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("profile")
+
             HStack(spacing: 6) {
-                globalKey("load1", "LOAD\n1", status: FLX4.mixerNote, FLX4.Key(note: FLX4.load(0), shifted: FLX4.load(0)))
+                globalKey("load1", "LOAD\n1", status: FLX4.mixerNote, FLX4.load(0))
                 Control("browse") {
                     EncoderView(onStep: { step in
                         MIDI.shared.send(FLX4.mixerCC, anyShift ? FLX4.browse.shifted : FLX4.browse.note, step > 0 ? 0x01 : 0x7F)
@@ -224,9 +240,16 @@ struct MixerView: View {
                     })
                 }
                 .frame(width: 130)
-                globalKey("load2", "LOAD\n2", status: FLX4.mixerNote, FLX4.Key(note: FLX4.load(1), shifted: FLX4.load(1)))
+                globalKey("load2", "LOAD\n2", status: FLX4.mixerNote, FLX4.load(1))
             }
             .frame(height: 64)
+
+            HStack(spacing: 6) {
+                levelKnob("masterLevel", "MASTER", cc: FLX4.masterLevel)
+                smartCFXKey
+                levelKnob("headLevel", "PHONES", cc: FLX4.headphoneLevel)
+            }
+            .frame(height: 58)
 
             HStack(spacing: 6) {
                 ChannelStrip(deck: 0)
@@ -242,8 +265,8 @@ struct MixerView: View {
                     Group {
                         globalKey("fx.select", "SELECT", status: FLX4.fxNote, FLX4.fxSelect, color: .systemRed)
                         HStack(spacing: 4) {
-                            Control("fx.left") { PadView("◀", color: .systemRed) { MIDI.shared.note(FLX4.fxNote, FLX4.fxLeft, $0) } }
-                            Control("fx.right") { PadView("▶", color: .systemRed) { MIDI.shared.note(FLX4.fxNote, FLX4.fxRight, $0) } }
+                            globalKey("fx.left", "◀", status: FLX4.fxNote, FLX4.fxLeft, color: .systemRed)
+                            globalKey("fx.right", "▶", status: FLX4.fxNote, FLX4.fxRight, color: .systemRed)
                         }
                         fxChannel(0)
                         fxChannel(1)
@@ -262,6 +285,27 @@ struct MixerView: View {
                 }
             }
             .frame(height: 64)
+        }
+    }
+
+    private func levelKnob(_ id: String, _ label: String, cc: UInt8) -> some View {
+        Control(id) {
+            let v = KnobView(label, color: .systemGray) { MIDI.shared.cc14(FLX4.mixerCC, cc, $0) }
+            v.dimmed = { !Profile.current.supports(.outputLevels) }
+            return v
+        }
+    }
+
+    private var smartCFXKey: some View {
+        var sent = FLX4.smartCFX.note
+        return Control("smartCFX") {
+            let v = PadView("SMART\nCFX", color: .systemTeal) { down in
+                if down { sent = anyShift ? FLX4.smartCFX.shifted : FLX4.smartCFX.note }
+                MIDI.shared.note(FLX4.mixerNote, sent, down)
+            }
+            v.led = { ledKey(FLX4.mixerNote, FLX4.smartCFX.note) }
+            v.dimmed = { !Profile.current.supports(.smartCFX) }
+            return v
         }
     }
 

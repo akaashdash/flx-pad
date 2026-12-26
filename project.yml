@@ -62,3 +62,4 @@ schemes:
         FLXPadUITests: [test]
     test:
       targets: [FLXPadTests, FLXPadUITests]
+      captureScreenshotsAutomatically: false # failures hang while attaching one

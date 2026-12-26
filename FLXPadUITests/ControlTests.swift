@@ -12,6 +12,7 @@ final class ControlTests: XCTestCase {
         bridge = try FakeBridge()
         app = XCUIApplication()
         app.launchEnvironment["FLXPAD_BRIDGE_PORT"] = String(bridge.port)
+        app.launchArguments = ["-profile", "builtIn"]
         app.launch()
         let status = app.staticTexts["status"]
         let linked = NSPredicate(format: "label CONTAINS 'Simulator bridge'")
@@ -90,9 +91,61 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(bridge.drain(), ["95 11 7F"])
     }
 
+    /// Expected bytes below come from AlphaTheta's FLX4 MIDI message list.
+    func testShiftedMixerButtons() {
+        control("d1.shift").tap()
+        _ = bridge.drain()
+        assertTap("load1", "96", "68")
+        assertTap("load2", "96", "7A")
+        assertTap("fx.left", "94", "66")
+        assertTap("fx.right", "94", "6B")
+        assertTap("smartCFX", "96", "08")
+        assertTap("fx.on", "94", "43")
+        assertTap("fx.select", "94", "64")
+        assertTap("browse", "96", "42")
+    }
+
+    func testSmartCFXAndOutputLevels() {
+        assertTap("smartCFX", "96", "00")
+        for (id, cc) in [("masterLevel", UInt8(0x08)), ("headLevel", 0x0D)] {
+            drag(id, from: CGVector(dx: 0.5, dy: 0.8), to: CGVector(dx: 0.5, dy: 0.0))
+            XCTAssertGreaterThan(value14(bridge.drain(), "B6", cc) ?? 0, 0x2000, id)
+        }
+    }
+
+    func testBrowseScrollAndEffectLevel() {
+        drag("browse", from: CGVector(dx: 0.5, dy: 0.2), to: CGVector(dx: 0.5, dy: 0.95))
+        let scroll = bridge.drain()
+        XCTAssertFalse(scroll.isEmpty)
+        XCTAssertTrue(scroll.allSatisfy { $0 == "B6 40 01" || $0 == "B6 40 7F" }, "\(scroll.prefix(3))")
+        drag("fx.level", from: CGVector(dx: 0.5, dy: 0.8), to: CGVector(dx: 0.5, dy: 0.0))
+        XCTAssertTrue(bridge.drain().contains { $0.hasPrefix("B4 02 ") })
+    }
+
+    func testSecondDeckFadersAndJog() {
+        drag("d2.volume", from: CGVector(dx: 0.5, dy: 0.1), to: CGVector(dx: 0.5, dy: 0.7))
+        XCTAssertLessThan(value14(bridge.drain(), "B1", 0x13) ?? 0x3FFF, 0x3000)
+        drag("d2.tempo", from: CGVector(dx: 0.5, dy: 0.5), to: CGVector(dx: 0.5, dy: 0.85))
+        XCTAssertGreaterThan(value14(bridge.drain(), "B1", 0x00) ?? 0, 0x2000)
+        drag("d2.jog", from: CGVector(dx: 0.5, dy: 0.05), to: CGVector(dx: 0.93, dy: 0.5))
+        let ticks = bridge.drain()
+        XCTAssertTrue(!ticks.isEmpty && ticks.allSatisfy { $0.hasPrefix("B1 21 ") }, "\(ticks.prefix(3))")
+    }
+
+    func testSwitchingProfileKeepsTheSameMessages() {
+        for title in ["Extended", "rekordbox", "Built-in"] {
+            app.segmentedControls["profile"].buttons[title].tap()
+            _ = bridge.drain()
+            assertTap("d1.mode.stems", "90", "69")
+            assertTap("d1.pad1", "97", "40")
+            assertTap("smartCFX", "96", "00")
+        }
+    }
+
     func testEveryPadModeOnBothDecks() {
-        let modes: [(String, String, Int)] = [("hotCue", "1B", 0x00), ("beatJump", "20", 0x20), ("sampler", "22", 0x30),
-                                               ("stems", "69", 0x40), ("beatLoop", "6D", 0x60), ("keyShift", "6F", 0x70)]
+        let modes: [(String, String, Int)] = [("hotCue", "1B", 0x00), ("padFX1", "1E", 0x10), ("beatJump", "20", 0x20),
+                                               ("sampler", "22", 0x30), ("stems", "69", 0x40), ("padFX2", "6B", 0x50),
+                                               ("beatLoop", "6D", 0x60), ("keyShift", "6F", 0x70)]
         for (deck, button, pads) in [("d1", "90", "97"), ("d2", "91", "99")] {
             for (mode, note, first) in modes {
                 assertTap("\(deck).mode.\(mode)", button, note)
@@ -167,6 +220,22 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(value14(messages, "B0", 0x13), 0x3FFF, "channel fader up")
         XCTAssertEqual(value14(messages, "B1", 0x13), 0x3FFF)
         XCTAssertEqual(value14(messages, "B6", 0x1F), 0x2000, "crossfader centred")
+    }
+
+    /// A playing deck streams level-meter updates; the app must stay usable.
+    func testStaysResponsiveWhileMetersStream() {
+        var level: UInt32 = 0
+        let meters = DispatchSource.makeTimerSource(queue: .global())
+        meters.schedule(deadline: .now(), repeating: 0.01)
+        meters.setEventHandler { [bridge] in
+            level = (level + 7) % 128
+            bridge?.send(words: [0x20B0_0200 | level, 0x20B1_0200 | (127 - level)])
+        }
+        meters.resume()
+        defer { meters.cancel() }
+        let start = Date()
+        assertTap("d1.play", "90", "0B")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 15, "a tap while meters move")
     }
 
     func testMixxxFeedbackLightsButtons() {
