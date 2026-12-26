@@ -17,7 +17,8 @@ final class DeckState {
 let decks = [DeckState(), DeckState()]
 var anyShift: Bool { decks.contains { $0.shift } }
 
-/// Network (RTP-MIDI) session: the iPad shows up in rtpMIDI's directory on Windows.
+/// Sends to every MIDI destination: the network (RTP-MIDI) session for Wi-Fi, and the computer
+/// when the iPad is enabled over USB in the Mac's Audio MIDI Setup.
 final class MIDI: ObservableObject {
     static let shared = MIDI()
 
@@ -32,7 +33,10 @@ final class MIDI: ObservableObject {
         session.isEnabled = true
         session.connectionPolicy = .anyone
         browser.start(queue: .main)
-        MIDIClientCreateWithBlock("FLX-Pad" as CFString, &client, nil)
+        MIDIClientCreateWithBlock("FLX-Pad" as CFString, &client) { [weak self] notification in
+            guard notification.pointee.messageID == .msgSetupChanged else { return }
+            DispatchQueue.main.async { self?.connectEndpoints() } // cable plugged or unplugged
+        }
         MIDIOutputPortCreate(client, "FLX-Pad Out" as CFString, &outPort)
         MIDIInputPortCreateWithProtocol(client, "FLX-Pad In" as CFString, ._1_0, &inPort) { [weak self] list, _ in
             var words: [UInt32] = []
@@ -45,15 +49,33 @@ final class MIDI: ObservableObject {
             let messages = UMP.shortMessages(words)
             DispatchQueue.main.async { messages.forEach { self?.receive($0.0, $0.1, $0.2) } }
         }
-        MIDIPortConnectSource(inPort, session.sourceEndpoint(), nil)
         NotificationCenter.default.addObserver(
             forName: Notification.Name(MIDINetworkNotificationSessionDidChange), object: nil, queue: .main
-        ) { [weak self] _ in self?.refreshPeers() }
+        ) { [weak self] _ in self?.connectEndpoints() }
+        connectEndpoints()
+    }
+
+    private var destinations: [MIDIEndpointRef] = []
+    private var sources: Set<MIDIEndpointRef> = []
+
+    private func connectEndpoints() {
+        destinations = (0..<MIDIGetNumberOfDestinations()).map { MIDIGetDestination($0) }
+        let current = Set((0..<MIDIGetNumberOfSources()).map { MIDIGetSource($0) })
+        for source in current.subtracting(sources) { MIDIPortConnectSource(inPort, source, nil) }
+        sources = current
         refreshPeers()
     }
 
     private func refreshPeers() {
-        peers = session.connections().map { $0.host.name }.sorted()
+        let network = session.connections().map { $0.host.name }
+        let wired = destinations.filter { $0 != session.destinationEndpoint() }.map(name)
+        peers = (network + wired).sorted()
+    }
+
+    private func name(_ endpoint: MIDIEndpointRef) -> String {
+        var value: Unmanaged<CFString>?
+        MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &value)
+        return value.map { $0.takeRetainedValue() as String } ?? "MIDI device"
     }
 
     private func receive(_ status: UInt8, _ data1: UInt8, _ data2: UInt8) {
@@ -73,7 +95,7 @@ final class MIDI: ObservableObject {
         withUnsafeMutablePointer(to: &list) { ptr in
             let packet = MIDIEventListInit(ptr, ._1_0)
             _ = MIDIEventListAdd(ptr, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &word)
-            MIDISendEventList(outPort, session.destinationEndpoint(), ptr)
+            for destination in destinations { MIDISendEventList(outPort, destination, ptr) }
         }
     }
 

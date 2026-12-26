@@ -114,7 +114,7 @@ struct DeckView: View {
                     .aspectRatio(1, contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Control {
-                    FaderView("TEMPO", value: 0.5, center: 0.5) { MIDI.shared.cc14(FLX4.deckCC(deck), FLX4.tempo, $0) }
+                    FaderView("TEMPO", value: 0.5, center: 0.5) { MIDI.shared.cc14(FLX4.deckCC(deck), FLX4.tempo, FLX4.tempoValue(position: $0)) }
                 }
                 .frame(width: 52)
             }
@@ -200,7 +200,7 @@ struct MixerView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(peers.isEmpty ? "○ Waiting for rtpMIDI…" : "● " + peers.joined(separator: ", "))
+            Text(peers.isEmpty ? "○ Waiting for a connection…" : "● " + peers.joined(separator: ", "))
                 .font(.caption.bold())
                 .foregroundColor(peers.isEmpty ? .orange : .green)
                 .lineLimit(1)

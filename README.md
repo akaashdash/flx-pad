@@ -23,10 +23,17 @@ On first launch, allow access to the **local network** (otherwise no MIDI gets t
 2. In rtpMIDI: "My Sessions" → **+** → tick the session (its name is the MIDI port name that software sees, e.g. `FLX-Pad`).
 3. Start FLX-Pad: the iPad appears under "Directory" → select it → **Connect**. The dot at the top of the app turns green.
 
+## Connect the iPad to a Mac
+
+Not yet tested on a device.
+
+- **USB cable (preferred):** plug in the iPad, open **Audio MIDI Setup** and click **Enable** under the iPad.
+- **Wi-Fi:** in Audio MIDI Setup, open **Window → Show MIDI Studio → Network**, then connect to the iPad.
+
 ## Mix with Mixxx (free)
 
 1. Mixxx **2.6** or later (stems), otherwise 2.4+ for everything else.
-2. Preferences → Controllers → the rtpMIDI port → **Enable** → mapping **Pioneer DDJ-FLX4**.
+2. Preferences → Controllers → the iPad's MIDI port → **Enable** → mapping **Pioneer DDJ-FLX4**.
 3. Preferences → Sound Hardware: choose your audio output.
 
 ## Stems

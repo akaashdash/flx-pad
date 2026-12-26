@@ -71,6 +71,10 @@ enum FLX4 {
         }
     }
 
+    /// Fader position (1 = top) -> tempo value. The hardware sends its minimum at the top ("-")
+    /// and its maximum at the bottom ("+"), the opposite of the other faders.
+    static func tempoValue(position: Double) -> Double { 1 - position }
+
     /// Normalised 0...1 value -> 14-bit (MSB, LSB).
     static func split14(_ value: Double) -> (msb: UInt8, lsb: UInt8) {
         let v = Int((min(max(value, 0), 1) * 16383).rounded())

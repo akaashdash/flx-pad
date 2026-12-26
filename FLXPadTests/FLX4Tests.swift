@@ -22,6 +22,12 @@ final class FLX4Tests: XCTestCase {
         XCTAssertTrue(FLX4.split14(2) == (127, 127))
     }
 
+    func testTempoFaderMatchesHardwareDirection() {
+        XCTAssertEqual(FLX4.tempoValue(position: 1), 0) // top = "-"
+        XCTAssertEqual(FLX4.tempoValue(position: 0), 1) // bottom = "+"
+        XCTAssertEqual(FLX4.tempoValue(position: 0.5), 0.5)
+    }
+
     func testJogValuesAreCentredOn64AndChunked() {
         XCTAssertEqual(FLX4.jogValues(0), [])
         XCTAssertEqual(FLX4.jogValues(5), [69])
