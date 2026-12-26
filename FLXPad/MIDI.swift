@@ -34,6 +34,8 @@ final class MIDI: ObservableObject {
     }
 
     @Published private(set) var peers: [String] = []
+    /// True while Mixxx's keep-alive (its position query) keeps arriving.
+    @Published private(set) var mixxxAlive = false
     private var values: [UInt16: UInt8] = [:] // last value received per (status, data1), main thread only
     private var client = MIDIClientRef(), outPort = MIDIPortRef(), inPort = MIDIPortRef()
     private let session = MIDINetworkSession.default()
@@ -70,6 +72,7 @@ final class MIDI: ObservableObject {
             forName: Notification.Name(MIDINetworkNotificationSessionDidChange), object: nil, queue: .main
         ) { [weak self] _ in self?.connectEndpoints() }
         connectEndpoints()
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.checkMixxx() }
 #if targetEnvironment(simulator)
         link = SimulatorLink(
             onWords: { [weak self] in self?.handle($0) },
@@ -85,7 +88,16 @@ final class MIDI: ObservableObject {
             let now = ProcessInfo.processInfo.systemUptime
             if now - lastPositionQuery > 2 { NotificationCenter.default.post(name: .resendPositions, object: nil) }
             lastPositionQuery = now
+            if !mixxxAlive { mixxxAlive = true }
         }
+    }
+
+    /// Mixxx gone: say so, and drop the lights it can no longer update.
+    private func checkMixxx() {
+        guard mixxxAlive, ProcessInfo.processInfo.systemUptime - lastPositionQuery > 1.5 else { return }
+        mixxxAlive = false
+        values = [:]
+        NotificationCenter.default.post(name: .ledChanged, object: nil)
     }
 
     private var destinations: [MIDIEndpointRef] = []

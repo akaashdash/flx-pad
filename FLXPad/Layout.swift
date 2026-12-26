@@ -29,7 +29,7 @@ struct ContentView: View {
     var body: some View {
         HStack(spacing: 10) {
             DeckView(deck: 0)
-            MixerView(peers: midi.peers, profile: $profile).frame(width: 330)
+            MixerView(peers: midi.peers, mixxx: midi.mixxxAlive, profile: $profile).frame(width: 330)
             DeckView(deck: 1)
         }
         .padding(10)
@@ -212,13 +212,14 @@ extension FLX4.PadMode {
 
 struct MixerView: View {
     let peers: [String]
+    let mixxx: Bool
     @Binding var profile: Profile
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(peers.isEmpty ? "○ Waiting for a connection…" : "● " + peers.joined(separator: ", "))
+            Text(status)
                 .font(.caption.bold())
-                .foregroundColor(peers.isEmpty ? .orange : .green)
+                .foregroundColor(mixxx ? .green : .orange)
                 .lineLimit(1)
                 .accessibilityIdentifier("status")
 
@@ -286,6 +287,12 @@ struct MixerView: View {
             }
             .frame(height: 64)
         }
+    }
+
+    /// Whether Mixxx is there, then what carries the MIDI (Wi-Fi peer, computer or simulator bridge).
+    private var status: String {
+        if peers.isEmpty { return "○ Waiting for a connection…" }
+        return (mixxx ? "● Mixxx connected · " : "○ No Mixxx · ") + peers.joined(separator: ", ")
     }
 
     private func levelKnob(_ id: String, _ label: String, cc: UInt8) -> some View {

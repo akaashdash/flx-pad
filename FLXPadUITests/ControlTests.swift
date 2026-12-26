@@ -238,6 +238,27 @@ final class ControlTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 15, "a tap while meters move")
     }
 
+    func testStatusFollowsMixxxAndLightsClearWhenItGoes() {
+        let status = app.staticTexts["status"]
+        func wait(for text: String) {
+            let deadline = Date().addingTimeInterval(8)
+            while !status.label.contains(text), Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+            XCTAssertTrue(status.label.contains(text), status.label)
+        }
+        wait(for: "No Mixxx")
+        let alive = DispatchSource.makeTimerSource(queue: .global())
+        alive.schedule(deadline: .now(), repeating: 0.2)
+        alive.setEventHandler { [bridge, positionQuery] in bridge?.send(words: positionQuery) }
+        alive.resume()
+        wait(for: "Mixxx connected")
+        bridge.send(words: [0x2090_0B7F])
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(control("d1.play").value as? String, "lit")
+        alive.cancel()
+        wait(for: "No Mixxx")
+        XCTAssertEqual(control("d1.play").value as? String, "off")
+    }
+
     func testMixxxFeedbackLightsButtons() {
         XCTAssertEqual(control("d1.play").value as? String, "off")
         bridge.send(words: [0x2090_0B7F])
