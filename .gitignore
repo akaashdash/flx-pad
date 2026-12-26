@@ -4,3 +4,4 @@ FLXPad/Info.plist
 build/
 Payload/
 *.ipa
+__pycache__/
