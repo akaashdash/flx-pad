@@ -64,6 +64,8 @@ On the **Core** plan or higher: Preferences → Controller → MIDI → choose t
 - No separate headphone preview without a 4-output USB sound card (the FLX4 has its own).
 - Fader positions are sent when Mixxx asks for them at startup, otherwise on first movement.
 
+Extra mappings (Extended and rekordbox-style) are in [mappings/](mappings/README.md).
+
 ## Simulator with Mixxx
 
 The iOS Simulator cannot see the Mac's MIDI ports, so a small bridge relays MIDI for it:
