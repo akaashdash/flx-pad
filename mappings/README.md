@@ -5,7 +5,7 @@ Set the app's switch to match.
 
 | App | Mapping in Mixxx | Status |
 | --- | --- | --- |
-| Built-in | Pioneer DDJ-FLX4 (ships with Mixxx) | play, headphone cue, beat loop and hot cues checked in Mixxx |
+| Built-in | Pioneer DDJ-FLX4 (ships with Mixxx) | play, headphone cue, beat loop, hot cues and sync lock checked in Mixxx |
 | Extended | FLX-Pad Extended | [ElHanko's](elhanko/SOURCE.md), not yet tried with this app |
 | rekordbox | FLX-Pad rekordbox-style | logic tested with a stand-in, not yet tried in Mixxx |
 

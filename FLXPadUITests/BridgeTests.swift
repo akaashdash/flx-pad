@@ -60,6 +60,16 @@ final class BridgeTests: XCTestCase {
 
     func testHeadphoneCue() { assertToggles("d1.headphones") }
 
+    /// Holding BEAT SYNC locks sync on; a short press releases it.
+    func testSyncLock() {
+        if isLit("d1.sync") { control("d1.sync").tap() }
+        expect("d1.sync", lit: false, "at the start")
+        control("d1.sync").press(forDuration: 1.6)
+        expect("d1.sync", lit: true, "after holding")
+        control("d1.sync").tap()
+        expect("d1.sync", lit: false, "after a short press")
+    }
+
     func testBeatLoopPad() {
         control("d1.mode.beatLoop").tap()
         assertToggles("d1.pad3")
