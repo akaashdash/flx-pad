@@ -99,16 +99,34 @@ test("shutdown releases held pads", () => {
     assert.equal(m.get(slot, "enabled"), 0);
 });
 
-test("beat arrows halve and double the focused effect's time", () => {
-    const m = load();
+test("beat arrows change the time setting of whichever effect is focused", () => {
     const focused = "[EffectRack1_EffectUnit1_Effect2]";
-    m.set("[EffectRack1_EffectUnit1]", "focused_effect", 2);
-    m.set(focused, "parameter1", 0.5);
-    m.run("PioneerDDJFLX4.beatFxRightPressed(0, 0x4B, 127)");
-    assert.equal(m.get(focused, "parameter1"), 1);
-    m.run("PioneerDDJFLX4.beatFxLeftPressed(0, 0x4A, 127)");
-    m.run("PioneerDDJFLX4.beatFxLeftPressed(0, 0x4A, 0)");
-    assert.equal(m.get(focused, "parameter1"), 0.5);
+    // [loaded_effect, parameter that holds time, value after one press of the right arrow]
+    for (const [effect, parameter, after] of [[15, 1, 1], [13, 1, 1], [5, 1, 1], [2, 2, 0.25], [3, null], [14, null]]) {
+        const m = load();
+        m.set("[EffectRack1_EffectUnit1]", "focused_effect", 2);
+        m.set(focused, "loaded_effect", effect);
+        m.set(focused, "parameter1", 0.5);
+        m.set(focused, "parameter2", 0.5);
+        m.run("PioneerDDJFLX4.beatFxRightPressed(0, 0x4B, 127)");
+        for (const n of [1, 2]) {
+            assert.equal(m.get(focused, `parameter${n}`), n === parameter ? after : 0.5, `effect ${effect}`);
+        }
+        m.run("PioneerDDJFLX4.beatFxLeftPressed(0, 0x4A, 127)");
+        m.run("PioneerDDJFLX4.beatFxLeftPressed(0, 0x4A, 0)");
+        for (const n of [1, 2]) assert.equal(m.get(focused, `parameter${n}`), 0.5, `effect ${effect} back`);
+    }
+});
+
+test("a pad effect reaches only its own deck", () => {
+    const m = load();
+    m.set(unit, "group_[Channel2]_enable", 1);
+    m.set(unit, "enabled", 0);
+    pad(m, 0x10, 127);
+    m.flush();
+    assert.equal(m.get(unit, "enabled"), 1);
+    assert.equal(m.get(unit, "group_[Channel1]_enable"), 1);
+    assert.equal(m.get(unit, "group_[Channel2]_enable"), 0);
 });
 
 test("cue/loop call steps to the nearest hot cue, or resizes a running loop", () => {

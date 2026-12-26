@@ -3,8 +3,8 @@
 
 var FLXPadRekordbox = {};
 
-// Position of each effect in Preferences > Effects (Mixxx 2.6 default order).
-// Change these if you have hidden or reordered effects.
+// Number that `loaded_effect` uses for each effect. NOT YET CONFIRMED in Mixxx: taken from the order
+// of the visible effects in effects.xml. Hold PAD FX 1 pad 1; effect unit 2 should show Echo.
 FLXPadRekordbox.effects = {
     tremolo: 2, reverb: 3, phaser: 5, flanger: 13, filter: 14, echo: 15, bitcrusher: 20,
 };
@@ -72,8 +72,13 @@ FLXPadRekordbox.start = function(group, pad) {
                 engine.setValue(slot, "parameter" + n, fx.params[n]);
             });
             engine.setValue(slot, "enabled", 1);
-            engine.setValue(FLXPadRekordbox.unit(group), "mix", 1);
-            engine.setValue(FLXPadRekordbox.unit(group), "group_" + group + "_enable", 1);
+            const unit = FLXPadRekordbox.unit(group);
+            engine.setValue(unit, "mix", 1);
+            engine.setValue(unit, "enabled", 1);
+            // Route the unit to this deck only; Mixxx or the user may have assigned it elsewhere.
+            ["[Channel1]", "[Channel2]", "[Master]", "[Headphone]"].forEach(function(other) {
+                engine.setValue(unit, "group_" + other + "_enable", other === group ? 1 : 0);
+            });
         }, true);
     }
 };
@@ -114,12 +119,25 @@ PioneerDDJFLX4.padFxPadPressed = function(_channel, control, value, _status, gro
     midi.sendShortMsg(0x97 + (script.deckFromGroup(group) - 1) * 2, control, value > 0 ? 0x7F : 0);
 };
 
-// BEAT arrows halve or double the focused effect's time (its first parameter).
+// BEAT arrows halve or double the focused effect's time. Which parameter is time depends on the
+// effect; tremolo's is a rate, so it goes the other way. Effects without a time are left alone.
 FLXPadRekordbox.scaleBeats = function(factor) {
     const unit = "[EffectRack1_EffectUnit1]";
     const focused = engine.getValue(unit, "focused_effect") || 1;
     const slot = "[EffectRack1_EffectUnit1_Effect" + focused + "]";
-    engine.setValue(slot, "parameter1", engine.getValue(slot, "parameter1") * factor);
+    const loaded = engine.getValue(slot, "loaded_effect");
+    const ids = FLXPadRekordbox.effects;
+    let parameter, scale;
+    if (loaded === ids.echo || loaded === ids.flanger || loaded === ids.phaser) {
+        parameter = "parameter1";
+        scale = factor;
+    } else if (loaded === ids.tremolo) {
+        parameter = "parameter2";
+        scale = 1 / factor;
+    } else {
+        return;
+    }
+    engine.setValue(slot, parameter, engine.getValue(slot, parameter) * scale);
 };
 
 // SHIFT + arrows move between effect slots, which the plain arrows did in Basic.

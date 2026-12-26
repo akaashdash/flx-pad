@@ -11,11 +11,16 @@ Set the app's switch to match.
 
 ## Install
 
+Quit Mixxx first, so it cannot overwrite the copied files when it closes.
+
 ```sh
 tools/install_mappings.sh            # add --chains for Extended's Beat FX
 ```
 
-Then restart Mixxx and pick the mapping under Preferences > Controllers.
+Then open Mixxx and pick the mapping under Preferences > Controllers.
+
+Extended's Beat FX picks presets by position: after `--chains`, open Preferences > Effects and drag
+`01_` to `14_` to the top of the chain preset list, in order.
 
 ## rekordbox-style, compared with ElHanko's Basic
 
