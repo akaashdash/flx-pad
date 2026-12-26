@@ -9,6 +9,7 @@ Run: uv run --no-project tools/probe/run.py {built-in|rekordbox|extended}
 import re
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -137,14 +138,17 @@ def stop(m: Mixxx) -> None:
             m.press(status, 0x0B)
 
 
-def seek_middle(m: Mixxx) -> None:
-    """Goes to the start, then forward, using SHIFT+CUE and jog search."""
-    m.press(0x90, 0x48)
-    for _ in range(40):
-        if position(m) > 0.25:
-            break
-        m.send(0xB0, 0x29, 64 + 40, 0.03)
+def forward(m: Mixxx, jumps: int) -> None:
+    """Moves deck 1 on by 8 beats per jump (BEAT JUMP pad 8)."""
+    for _ in range(jumps):
+        m.press(0x97, 0x27, 0.12)
     time.sleep(0.4)
+
+
+def seek_middle(m: Mixxx) -> None:
+    """Goes to the start, then well into the track."""
+    m.press(0x90, 0x48)
+    forward(m, 18)
 
 
 # --- shared by all mappings -------------------------------------------------
@@ -201,7 +205,11 @@ def tempo(m: Mixxx) -> None:
     for _ in range(4):
         m.press(0x90, 0x60)
         seen.append(m.get(CH1, "rateRange"))
-    check("SHIFT+SYNC steps through tempo ranges", len(set(seen)) == 4, seen)
+    check(
+        "SHIFT+SYNC steps through tempo ranges",
+        {round(v, 2) for v in seen[1:]} == {0.06, 0.1, 0.16, 0.25},
+        seen,
+    )
 
 
 def mixer(m: Mixxx) -> None:
@@ -253,7 +261,7 @@ def mixer(m: Mixxx) -> None:
         turned = m.get(group, "super1")
         m.sweep(0xB6, cc, 0.8, 0.5)
         check(
-            f"CFX knob moves the filter {group[-4]}",
+            f"CFX knob moves the filter (deck {cc - 0x16})",
             turned > 0.6 and abs(m.get(group, "super1") - 0.5) < 0.05,
             turned,
         )
@@ -373,9 +381,7 @@ def pads(m: Mixxx) -> None:
         m.press(0x97, pad)
         check("HOT CUE pad stores a cue", m.get(CH1, control) >= 0, m.get(CH1, control))
         m.press(0x97, pad)
-        for _ in range(20):
-            m.send(0xB0, 0x29, 64 + 30, 0.02)
-        time.sleep(0.4)
+        forward(m, 4)
         m.press(0x97, pad, 0.6)
         check(
             "the same pad jumps back to it",
@@ -399,18 +405,38 @@ def key_shift(m: Mixxx, semitones: list[int]) -> None:
 
 
 def loading(m: Mixxx) -> None:
+    front = subprocess.run(
+        [
+            "osascript",
+            "-e",
+            "name of application (path to frontmost application as text)",
+        ],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if front != "Mixxx":
+        note(
+            "browse + LOAD",
+            "skipped: Mixxx only scrolls its list while its window is in front",
+        )
+        return
     stop(m)
     before = m.get(CH2, "track_samples")
-    for _ in range(3):
-        m.send(0xB6, 0x40, 0x01, 0.3)
-        m.press(0x96, 0x47, 2.0)
-        if m.get(CH2, "track_samples") != before:
-            break
-    check(
-        "browse + LOAD 2 loads another track",
-        m.get(CH2, "track_samples") != before,
-        (before, m.get(CH2, "track_samples")),
-    )
+    # BROWSE moves whatever has focus, so try again after each press of it.
+    for focus in range(4):
+        for direction in (0x01, 0x01, 0x7F, 0x7F, 0x7F):
+            m.send(0xB6, 0x40, direction, 0.3)
+            m.press(0x96, 0x47, 1.2)
+            if m.get(CH2, "track_samples") != before:
+                check("browse + LOAD 2 loads another track", True)
+                if focus:
+                    note(
+                        "browsing",
+                        f"needed {focus} press(es) of BROWSE to reach the track list",
+                    )
+                return
+        m.press(0x96, 0x41)
+    check("browse + LOAD 2 loads another track", False, before)
 
 
 # --- effects ----------------------------------------------------------------
@@ -631,20 +657,16 @@ def rekordbox_extras(m: Mixxx) -> None:
     else:
         first, second = free[-2], free[-1]
         m.press(0x90, 0x48)
-        for _ in range(10):
-            m.send(0xB0, 0x29, 64 + 40, 0.03)
-        time.sleep(0.4)
+        forward(m, 6)
         early = position(m)
         m.press(0x97, first)
-        for _ in range(20):
-            m.send(0xB0, 0x29, 64 + 40, 0.03)
-        time.sleep(0.4)
+        forward(m, 12)
         late = position(m)
         m.press(0x97, second)
         m.press(0x90, 0x51, 0.6)
         back = position(m)
         m.press(0x90, 0x53, 0.6)
-        forward = position(m)
+        ahead = position(m)
         check(
             "CALL left jumps to the previous cue",
             abs(back - early) < 0.02,
@@ -652,8 +674,8 @@ def rekordbox_extras(m: Mixxx) -> None:
         )
         check(
             "CALL right jumps to the next cue",
-            abs(forward - late) < 0.02,
-            (early, late, forward),
+            abs(ahead - late) < 0.02,
+            (early, late, ahead),
         )
         m.press(0x98, first)
         m.press(0x98, second)
