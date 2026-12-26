@@ -15,6 +15,13 @@ final class FLX4Tests: XCTestCase {
         XCTAssertTrue(msgs[1] == (0xB0, 0x02, 0x40))
     }
 
+    func testSysExIsReassembledAcrossPackets() {
+        // F0 <positionQuery> F7 as two SysEx7 packets: start (6 bytes) and end (4 bytes).
+        var assembler = UMP.SysExAssembler()
+        XCTAssertEqual(assembler.feed([0x3016_0040, 0x0500_0004]), [])
+        XCTAssertEqual(assembler.feed([0x3034_0500, 0x5002_0000]), [FLX4.positionQuery])
+    }
+
     func testSplit14() {
         XCTAssertTrue(FLX4.split14(0) == (0, 0))
         XCTAssertTrue(FLX4.split14(0.5) == (64, 0)) // 8192 = Mixxx tempo centre

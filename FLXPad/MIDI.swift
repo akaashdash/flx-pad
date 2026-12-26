@@ -5,6 +5,8 @@ import Network
 extension Notification.Name {
     /// Posted on the main thread; `object` is the changed key (UInt16), or nil to redraw everything.
     static let ledChanged = Notification.Name("FLXPad.ledChanged")
+    /// Asks every knob and fader to send its current position.
+    static let resendPositions = Notification.Name("FLXPad.resendPositions")
 }
 
 func ledKey(_ status: UInt8, _ data1: UInt8) -> UInt16 { UInt16(status) << 8 | UInt16(data1) }
@@ -22,12 +24,27 @@ var anyShift: Bool { decks.contains { $0.shift } }
 final class MIDI: ObservableObject {
     static let shared = MIDI()
 
+    /// SHIFT stays on until tapped again. Only in the simulator, where a mouse cannot hold two buttons.
+    static var latchShift: Bool {
+#if targetEnvironment(simulator)
+        ProcessInfo.processInfo.environment["FLXPAD_LATCH_SHIFT"] != "0"
+#else
+        false
+#endif
+    }
+
     @Published private(set) var peers: [String] = []
     private var values: [UInt16: UInt8] = [:] // last value received per (status, data1), main thread only
     private var client = MIDIClientRef(), outPort = MIDIPortRef(), inPort = MIDIPortRef()
     private let session = MIDINetworkSession.default()
     // Browsing Bonjour from the app makes iOS ask for local network access up front.
     private let browser = NWBrowser(for: .bonjour(type: "_apple-midi._udp", domain: nil), using: .udp)
+
+    private var sysex = UMP.SysExAssembler()
+#if targetEnvironment(simulator)
+    private var link: SimulatorLink?
+    private var linked = false
+#endif
 
     private init() {
         session.isEnabled = true
@@ -46,13 +63,24 @@ final class MIDI: ObservableObject {
                     .assumingMemoryBound(to: UInt32.self)
                 words += UnsafeBufferPointer(start: start, count: Int(packet.pointee.wordCount))
             }
-            let messages = UMP.shortMessages(words)
-            DispatchQueue.main.async { messages.forEach { self?.receive($0.0, $0.1, $0.2) } }
+            DispatchQueue.main.async { self?.handle(words) }
         }
         NotificationCenter.default.addObserver(
             forName: Notification.Name(MIDINetworkNotificationSessionDidChange), object: nil, queue: .main
         ) { [weak self] _ in self?.connectEndpoints() }
         connectEndpoints()
+#if targetEnvironment(simulator)
+        link = SimulatorLink(
+            onWords: { [weak self] in self?.handle($0) },
+            onState: { [weak self] up in self?.linked = up; self?.refreshPeers() })
+#endif
+    }
+
+    private func handle(_ words: [UInt32]) {
+        UMP.shortMessages(words).forEach { receive($0.0, $0.1, $0.2) }
+        if sysex.feed(words).contains(FLX4.positionQuery) {
+            NotificationCenter.default.post(name: .resendPositions, object: nil)
+        }
     }
 
     private var destinations: [MIDIEndpointRef] = []
@@ -70,6 +98,9 @@ final class MIDI: ObservableObject {
         let network = session.connections().map { $0.host.name }
         let wired = destinations.filter { $0 != session.destinationEndpoint() }.map(name)
         peers = (network + wired).sorted()
+#if targetEnvironment(simulator)
+        if linked { peers.append("Simulator bridge") }
+#endif
     }
 
     private func name(_ endpoint: MIDIEndpointRef) -> String {
@@ -92,6 +123,9 @@ final class MIDI: ObservableObject {
     func send(_ status: UInt8, _ data1: UInt8, _ data2: UInt8) {
         var list = MIDIEventList()
         var word = UMP.pack(status, data1, data2)
+#if targetEnvironment(simulator)
+        link?.send(word)
+#endif
         withUnsafeMutablePointer(to: &list) { ptr in
             let packet = MIDIEventListInit(ptr, ._1_0)
             _ = MIDIEventListAdd(ptr, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &word)

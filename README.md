@@ -62,7 +62,29 @@ On the **Core** plan or higher: Preferences → Controller → MIDI → choose t
 - No PAD FX mode (not handled by the Mixxx mapping).
 - In BEAT JUMP, SHIFT + pads 7/8 changes the jump sizes: the pad labels do not follow.
 - No separate headphone preview without a 4-output USB sound card (the FLX4 has its own).
-- The app sends nothing on connect: fader positions sync on first movement.
+- Fader positions are sent when Mixxx asks for them at startup, otherwise on first movement.
+
+## Simulator with Mixxx
+
+The iOS Simulator cannot see the Mac's MIDI ports, so a small bridge relays MIDI for it:
+
+```sh
+swift tools/bridge.swift   # start this first, then Mixxx
+```
+
+In Mixxx, enable the **FLX-Pad Simulator** controller and choose the **Pioneer DDJ-FLX4** mapping.
+In the simulator, SHIFT stays on until tapped again, because a mouse cannot hold two buttons.
+
+## Tests
+
+```sh
+xcodegen generate
+xcodebuild test -project FLXPad.xcodeproj -scheme FLXPad \
+  -destination 'platform=iOS Simulator,name=iPad (A16)' -parallel-testing-enabled NO
+```
+
+The UI tests tap and drag every control and compare the MIDI bytes with Mixxx's FLX4 mapping.
+They do not need Mixxx or the bridge.
 
 ## Local build (macOS)
 

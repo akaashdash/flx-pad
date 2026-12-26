@@ -44,11 +44,21 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+  FLXPadUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [FLXPadUITests]
+    dependencies:
+      - target: FLXPad
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   FLXPad:
     build:
       targets:
         FLXPad: all
         FLXPadTests: [test]
+        FLXPadUITests: [test]
     test:
-      targets: [FLXPadTests]
+      targets: [FLXPadTests, FLXPadUITests]

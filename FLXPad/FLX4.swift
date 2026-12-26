@@ -46,6 +46,9 @@ enum FLX4 {
     /// CH1 / CH2 position of the Beat FX channel lever: (status, note).
     static func fxChannel(_ deck: Int) -> (UInt8, UInt8) { (0x94 + UInt8(deck), 0x10 + UInt8(deck)) }
 
+    /// SysEx Mixxx sends at startup to ask the controller where its knobs and faders are.
+    static let positionQuery: [UInt8] = [0x00, 0x40, 0x05, 0x00, 0x00, 0x04, 0x05, 0x00, 0x50, 0x02]
+
     /// Mixxx scratches at 720 jog ticks per platter revolution.
     static let jogTicksPerTurn = 720.0
 
@@ -99,9 +102,31 @@ enum UMP {
         0x2000_0000 | UInt32(status) << 16 | UInt32(data1 & 0x7F) << 8 | UInt32(data2 & 0x7F)
     }
 
+    /// Reassembles SysEx7 packets (message type 3) into payloads without the F0 / F7 framing.
+    struct SysExAssembler {
+        private var pending: [UInt8] = []
+
+        mutating func feed(_ words: [UInt32]) -> [[UInt8]] {
+            var out: [[UInt8]] = [], i = 0
+            while i < words.count {
+                let w = words[i], type = w >> 28
+                if type == 0x3, i + 1 < words.count {
+                    let next = words[i + 1], status = w >> 20 & 0xF, count = Int(w >> 16 & 0xF)
+                    let bytes = [w >> 8, w, next >> 24, next >> 16, next >> 8, next].map { UInt8($0 & 0xFF) }
+                    if status <= 1 { pending = [] } // complete or start
+                    pending += bytes.prefix(count)
+                    if status == 0 || status == 3 { out.append(pending); pending = [] }
+                }
+                i += UMP.sizes[Int(type)]
+            }
+            return out
+        }
+    }
+
+    static let sizes = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4] // words per message type
+
     /// Extracts MIDI 1.0 channel voice messages, skipping other packet types by their size.
     static func shortMessages(_ words: [UInt32]) -> [(UInt8, UInt8, UInt8)] {
-        let sizes = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4] // words per message type
         var out: [(UInt8, UInt8, UInt8)] = [], i = 0
         while i < words.count {
             let w = words[i]

@@ -10,9 +10,15 @@ struct FLXPadApp: App {
 
 /// Hosts one UIKit control; SwiftUI only does the layout.
 struct Control<V: UIView>: UIViewRepresentable {
+    let id: String
     let make: () -> V
-    init(_ make: @escaping () -> V) { self.make = make }
-    func makeUIView(context: Context) -> V { make() }
+    init(_ id: String, _ make: @escaping () -> V) { self.id = id; self.make = make }
+    func makeUIView(context: Context) -> V {
+        let view = make()
+        view.isAccessibilityElement = true
+        view.accessibilityIdentifier = id // used by the UI tests
+        return view
+    }
     func updateUIView(_ view: V, context: Context) {}
 }
 
@@ -37,10 +43,10 @@ struct ContentView: View {
 // MARK: - Building blocks
 
 /// Deck button: sends the SHIFT variant while SHIFT is held, and releases the same note it pressed.
-func deckKey(_ label: String, _ key: FLX4.Key, deck: Int, color: UIColor = .systemOrange) -> some View {
+func deckKey(_ id: String, _ label: String, _ key: FLX4.Key, deck: Int, color: UIColor = .systemOrange) -> some View {
     let status = FLX4.deckNote(deck)
     var sent = key.note
-    return Control {
+    return Control("d\(deck + 1).\(id)") {
         let v = PadView(label, color: color) { down in
             if down { sent = decks[deck].shift ? key.shifted : key.note }
             MIDI.shared.note(status, sent, down)
@@ -51,9 +57,9 @@ func deckKey(_ label: String, _ key: FLX4.Key, deck: Int, color: UIColor = .syst
 }
 
 /// Mixer / FX button whose SHIFT variant depends on either SHIFT.
-func globalKey(_ label: String, status: UInt8, _ key: FLX4.Key, color: UIColor = .systemOrange) -> some View {
+func globalKey(_ id: String, _ label: String, status: UInt8, _ key: FLX4.Key, color: UIColor = .systemOrange) -> some View {
     var sent = key.note
-    return Control {
+    return Control(id) {
         let v = PadView(label, color: color) { down in
             if down { sent = anyShift ? key.shifted : key.note }
             MIDI.shared.note(status, sent, down)
@@ -68,7 +74,7 @@ func syncKey(deck: Int) -> some View {
     let status = FLX4.deckNote(deck)
     var sent = FLX4.sync.note
     var hold: DispatchWorkItem?, held = false
-    return Control {
+    return Control("d\(deck + 1).sync") {
         let v = PadView("BEAT\nSYNC", color: .systemCyan) { down in
             if down {
                 sent = decks[deck].shift ? FLX4.sync.shifted : FLX4.sync.note
@@ -89,8 +95,8 @@ func syncKey(deck: Int) -> some View {
     }
 }
 
-func knob(_ label: String, status: UInt8, cc: UInt8, color: UIColor = .systemOrange) -> some View {
-    Control { KnobView(label, color: color) { MIDI.shared.cc14(status, cc, $0) } }
+func knob(_ id: String, _ label: String, status: UInt8, cc: UInt8, color: UIColor = .systemOrange) -> some View {
+    Control(id) { KnobView(label, color: color) { MIDI.shared.cc14(status, cc, $0) } }
 }
 
 // MARK: - Deck
@@ -101,19 +107,19 @@ struct DeckView: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
-                deckKey("LOOP\nIN", FLX4.loopIn, deck: deck)
-                deckKey("LOOP\nOUT", FLX4.loopOut, deck: deck)
-                deckKey("RELOOP\nEXIT", FLX4.reloop, deck: deck)
-                deckKey("◀ CUE/\nLOOP CALL", FLX4.callLeft, deck: deck, color: .systemGray)
-                deckKey("CUE/ ▶\nLOOP CALL", FLX4.callRight, deck: deck, color: .systemGray)
+                deckKey("loopIn", "LOOP\nIN", FLX4.loopIn, deck: deck)
+                deckKey("loopOut", "LOOP\nOUT", FLX4.loopOut, deck: deck)
+                deckKey("reloop", "RELOOP\nEXIT", FLX4.reloop, deck: deck)
+                deckKey("callLeft", "◀ CUE/\nLOOP CALL", FLX4.callLeft, deck: deck, color: .systemGray)
+                deckKey("callRight", "CUE/ ▶\nLOOP CALL", FLX4.callRight, deck: deck, color: .systemGray)
             }
             .frame(height: 44)
 
             HStack(spacing: 8) {
-                Control { JogView(deck: deck) }
+                Control("d\(deck + 1).jog") { JogView(deck: deck) }
                     .aspectRatio(1, contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Control {
+                Control("d\(deck + 1).tempo") {
                     FaderView("TEMPO", value: 0.5, center: 0.5) { MIDI.shared.cc14(FLX4.deckCC(deck), FLX4.tempo, FLX4.tempoValue(position: $0)) }
                 }
                 .frame(width: 52)
@@ -121,15 +127,15 @@ struct DeckView: View {
 
             HStack(spacing: 8) {
                 VStack(spacing: 6) {
-                    Control {
-                        PadView("SHIFT", color: .white) { down in
+                    Control("d\(deck + 1).shift") {
+                        PadView("SHIFT", color: .white, latching: MIDI.latchShift) { down in
                             decks[deck].shift = down
                             MIDI.shared.note(FLX4.deckNote(deck), FLX4.shift, down)
                         }
                     }
                     syncKey(deck: deck)
-                    deckKey("CUE", FLX4.cue, deck: deck, color: .systemOrange)
-                    deckKey("▶︎ ‖", FLX4.play, deck: deck, color: .systemGreen)
+                    deckKey("cue", "CUE", FLX4.cue, deck: deck, color: .systemOrange)
+                    deckKey("play", "▶︎ ‖", FLX4.play, deck: deck, color: .systemGreen)
                 }
                 .frame(width: 76)
                 PadsView(deck: deck)
@@ -160,7 +166,7 @@ struct PadsView: View {
     }
 
     private func modeButton(_ mode: FLX4.PadMode) -> some View {
-        Control {
+        Control("d\(deck + 1).mode.\(mode)") {
             PadView(mode.label, color: mode.color, lit: { decks[deck].padMode == mode }) { down in
                 if down {
                     decks[deck].padMode = mode
@@ -173,7 +179,7 @@ struct PadsView: View {
 
     private func pad(_ index: Int) -> some View {
         var sent = (status: UInt8(0), note: UInt8(0))
-        return Control {
+        return Control("d\(deck + 1).pad\(index + 1)") {
             let v = PadView("", color: .systemGray, title: { decks[deck].padMode.padLabel(index, deck: deck) }) { down in
                 if down {
                     let state = decks[deck]
@@ -204,10 +210,11 @@ struct MixerView: View {
                 .font(.caption.bold())
                 .foregroundColor(peers.isEmpty ? .orange : .green)
                 .lineLimit(1)
+                .accessibilityIdentifier("status")
 
             HStack(spacing: 6) {
-                globalKey("LOAD\n1", status: FLX4.mixerNote, FLX4.Key(note: FLX4.load(0), shifted: FLX4.load(0)))
-                Control {
+                globalKey("load1", "LOAD\n1", status: FLX4.mixerNote, FLX4.Key(note: FLX4.load(0), shifted: FLX4.load(0)))
+                Control("browse") {
                     EncoderView(onStep: { step in
                         MIDI.shared.send(FLX4.mixerCC, anyShift ? FLX4.browse.shifted : FLX4.browse.note, step > 0 ? 0x01 : 0x7F)
                     }, onPress: {
@@ -217,30 +224,30 @@ struct MixerView: View {
                     })
                 }
                 .frame(width: 130)
-                globalKey("LOAD\n2", status: FLX4.mixerNote, FLX4.Key(note: FLX4.load(1), shifted: FLX4.load(1)))
+                globalKey("load2", "LOAD\n2", status: FLX4.mixerNote, FLX4.Key(note: FLX4.load(1), shifted: FLX4.load(1)))
             }
             .frame(height: 64)
 
             HStack(spacing: 6) {
                 ChannelStrip(deck: 0)
                 VStack(spacing: 8) {
-                    knob("HEAD MIX", status: FLX4.mixerCC, cc: FLX4.headphoneMix, color: .systemGray).frame(height: 64)
+                    knob("headMix", "HEAD MIX", status: FLX4.mixerCC, cc: FLX4.headphoneMix, color: .systemGray).frame(height: 64)
                     Text("BEAT FX").font(.caption2.bold()).foregroundColor(.red).padding(.top, 8)
-                    Control {
+                    Control("fx.level") {
                         KnobView("LEVEL", value: 0, color: .systemRed) {
                             MIDI.shared.send(FLX4.fxCC, FLX4.fxLevel, UInt8(($0 * 127).rounded()))
                         }
                     }
                     .frame(height: 64)
                     Group {
-                        globalKey("SELECT", status: FLX4.fxNote, FLX4.fxSelect, color: .systemRed)
+                        globalKey("fx.select", "SELECT", status: FLX4.fxNote, FLX4.fxSelect, color: .systemRed)
                         HStack(spacing: 4) {
-                            Control { PadView("◀", color: .systemRed) { MIDI.shared.note(FLX4.fxNote, FLX4.fxLeft, $0) } }
-                            Control { PadView("▶", color: .systemRed) { MIDI.shared.note(FLX4.fxNote, FLX4.fxRight, $0) } }
+                            Control("fx.left") { PadView("◀", color: .systemRed) { MIDI.shared.note(FLX4.fxNote, FLX4.fxLeft, $0) } }
+                            Control("fx.right") { PadView("▶", color: .systemRed) { MIDI.shared.note(FLX4.fxNote, FLX4.fxRight, $0) } }
                         }
                         fxChannel(0)
                         fxChannel(1)
-                        globalKey("ON", status: FLX4.fxNote, FLX4.fxOnOff, color: .systemRed)
+                        globalKey("fx.on", "ON", status: FLX4.fxNote, FLX4.fxOnOff, color: .systemRed)
                     }
                     .frame(height: 40)
                     Spacer()
@@ -249,7 +256,7 @@ struct MixerView: View {
                 ChannelStrip(deck: 1)
             }
 
-            Control {
+            Control("crossfader") {
                 FaderView("", value: 0.5, center: 0.5, horizontal: true, thumb: 56) {
                     MIDI.shared.cc14(FLX4.mixerCC, FLX4.crossfader, $0)
                 }
@@ -261,7 +268,7 @@ struct MixerView: View {
     /// One position of the Beat FX channel lever, as an on/off toggle.
     private func fxChannel(_ deck: Int) -> some View {
         let (status, note) = FLX4.fxChannel(deck)
-        return Control { PadView("CH\(deck + 1)", color: .systemRed, latching: true) { MIDI.shared.note(status, note, $0) } }
+        return Control("fx.ch\(deck + 1)") { PadView("CH\(deck + 1)", color: .systemRed, latching: true) { MIDI.shared.note(status, note, $0) } }
     }
 }
 
@@ -272,22 +279,22 @@ struct ChannelStrip: View {
         let cc = FLX4.deckCC(deck)
         VStack(spacing: 4) {
             Group {
-                knob("TRIM", status: cc, cc: FLX4.trim, color: .systemGray)
-                knob("HI", status: cc, cc: FLX4.eqHi)
-                knob("MID", status: cc, cc: FLX4.eqMid)
-                knob("LOW", status: cc, cc: FLX4.eqLow)
-                knob("CFX", status: FLX4.mixerCC, cc: FLX4.filter(deck), color: .systemTeal)
+                knob("d\(deck + 1).trim", "TRIM", status: cc, cc: FLX4.trim, color: .systemGray)
+                knob("d\(deck + 1).eqHi", "HI", status: cc, cc: FLX4.eqHi)
+                knob("d\(deck + 1).eqMid", "MID", status: cc, cc: FLX4.eqMid)
+                knob("d\(deck + 1).eqLow", "LOW", status: cc, cc: FLX4.eqLow)
+                knob("d\(deck + 1).cfx", "CFX", status: FLX4.mixerCC, cc: FLX4.filter(deck), color: .systemTeal)
             }
             .frame(minHeight: 44, maxHeight: 62)
-            deckKey("CUE 🎧", FLX4.headphoneCue, deck: deck).frame(height: 34)
+            deckKey("headphones", "CUE 🎧", FLX4.headphoneCue, deck: deck).frame(height: 34)
             HStack(spacing: 4) {
-                Control { () -> MeterView in
+                Control("d\(deck + 1).meter") { () -> MeterView in
                     let m = MeterView(label: "")
                     m.led = { ledKey(cc, FLX4.vuMeter) }
                     return m
                 }
                 .frame(width: 8)
-                Control { FaderView("VOL", value: 1) { MIDI.shared.cc14(cc, FLX4.volume, $0) } }
+                Control("d\(deck + 1).volume") { FaderView("VOL", value: 1) { MIDI.shared.cc14(cc, FLX4.volume, $0) } }
             }
             .frame(maxHeight: .infinity)
         }

@@ -7,6 +7,11 @@ class ControlView: UIView {
     /// The incoming MIDI key this control displays (LED / meter); nil = none.
     var led: () -> UInt16? = { nil }
 
+    override var accessibilityValue: String? {
+        get { ledOn ? "lit" : "off" }
+        set {}
+    }
+
     init(label: String) {
         self.label = label
         super.init(frame: .zero)
@@ -44,6 +49,11 @@ final class PadView: ControlView {
     private let lit: () -> Bool
     private let title: (() -> String)?
     private let onChange: (Bool) -> Void
+    override var accessibilityValue: String? {
+        get { latched || lit() || ledOn ? "lit" : "off" }
+        set {}
+    }
+
     private var down = false { didSet { setNeedsDisplay() } }
     private var latched = false
 
@@ -100,9 +110,17 @@ class ValueView: ControlView {
         self.detent = center
         self.onChange = onChange
         super.init(label: label)
+        NotificationCenter.default.addObserver(self, selector: #selector(resend), name: .resendPositions, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func resend() { onChange(value) }
+
+    override var accessibilityValue: String? {
+        get { String(format: "%.2f", value) }
+        set {}
+    }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = touches.first else { return }
