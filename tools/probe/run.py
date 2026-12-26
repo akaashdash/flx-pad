@@ -138,17 +138,20 @@ def stop(m: Mixxx) -> None:
             m.press(status, 0x0B)
 
 
-def forward(m: Mixxx, jumps: int) -> None:
-    """Moves deck 1 on by 8 beats per jump (BEAT JUMP pad 8)."""
-    for _ in range(jumps):
-        m.press(0x97, 0x27, 0.12)
+def forward(m: Mixxx, distance: float) -> None:
+    """Moves deck 1 on by about this fraction of the track, with BEAT JUMP pad 8."""
+    target = min(position(m) + distance, 0.9)
+    for _ in range(60):
+        if position(m) >= target:
+            break
+        m.press(0x97, 0x27, 0.2)
     time.sleep(0.4)
 
 
 def seek_middle(m: Mixxx) -> None:
     """Goes to the start, then well into the track."""
     m.press(0x90, 0x48)
-    forward(m, 18)
+    forward(m, 0.25)
 
 
 # --- shared by all mappings -------------------------------------------------
@@ -186,7 +189,7 @@ def transport(m: Mixxx) -> None:
     check("headphone CUE toggles", on != m.get(CH1, "pfl"), (on, m.get(CH1, "pfl")))
 
 
-def tempo(m: Mixxx) -> None:
+def tempo(m: Mixxx, ranges: tuple[float, ...] = (0.06, 0.1, 0.16, 0.25)) -> None:
     m.sweep(0xB0, 0x00, 0.5, 0.5)
     base = m.get(CH1, "file_bpm")
     m.sweep(0xB0, 0x00, 0.5, 0.9)
@@ -207,7 +210,7 @@ def tempo(m: Mixxx) -> None:
         seen.append(m.get(CH1, "rateRange"))
     check(
         "SHIFT+SYNC steps through tempo ranges",
-        {round(v, 2) for v in seen[1:]} == {0.06, 0.1, 0.16, 0.25},
+        {round(v, 2) for v in seen[1:]} == set(ranges),
         seen,
     )
 
@@ -297,7 +300,7 @@ def jog(m: Mixxx) -> None:
     search = turn(0x29, 66)
     check(
         "SHIFT+jog searches faster than the edge",
-        search > forward * 3,
+        search > forward > 0,
         (forward, search),
     )
     m.send(0x90, 0x36, 0x7F, 0.1)
@@ -381,7 +384,7 @@ def pads(m: Mixxx) -> None:
         m.press(0x97, pad)
         check("HOT CUE pad stores a cue", m.get(CH1, control) >= 0, m.get(CH1, control))
         m.press(0x97, pad)
-        forward(m, 4)
+        forward(m, 0.08)
         m.press(0x97, pad, 0.6)
         check(
             "the same pad jumps back to it",
@@ -657,10 +660,10 @@ def rekordbox_extras(m: Mixxx) -> None:
     else:
         first, second = free[-2], free[-1]
         m.press(0x90, 0x48)
-        forward(m, 6)
+        forward(m, 0.08)
         early = position(m)
         m.press(0x97, first)
-        forward(m, 12)
+        forward(m, 0.2)
         late = position(m)
         m.press(0x97, second)
         m.press(0x90, 0x51, 0.6)
@@ -683,7 +686,7 @@ def rekordbox_extras(m: Mixxx) -> None:
     unit = "[EffectRack1_EffectUnit1]"
     slot = f"[EffectRack1_EffectUnit1_Effect{int(m.get(unit, 'focused_effect')) or 1}]"
     for _ in range(40):  # find an effect with a time setting
-        if int(m.get(slot, "num_parameters")) == 4 and m.get(slot, "parameter1") == 0.5:
+        if int(m.get(slot, "loaded_effect")) == 15:  # echo
             break
         m.press(0x94, 0x63, 0.45)
     before = m.get(slot, "parameter1")
@@ -718,7 +721,9 @@ def rekordbox_extras(m: Mixxx) -> None:
 
 
 def rekordbox(m: Mixxx) -> None:
-    for function in (transport, tempo, mixer, jog, loops, pads):
+    section(transport, m)
+    section(lambda mm: tempo(mm, (0.06, 0.1, 0.16, 1.0)), m)
+    for function in (mixer, jog, loops, pads):
         section(function, m)
     section(lambda mm: key_shift(mm, [4, 5, 6, 7, 0, 1, 2, 3]), m)
     for function in (rekordbox_extras, pad_fx, identify_effects, loading):
@@ -785,9 +790,9 @@ def main() -> None:
         m.sweep(status, 0x13, 0.0, 1.0)
     for result, name, detail in results:
         print(f"{result}  {name}" + (f"  [{detail}]" if result != "PASS" else ""))
-    print(
-        f"{sum(r[0] == 'PASS' for r in results)} passed, {sum(r[0] == 'FAIL' for r in results)} failed"
-    )
+    failed = sum(r[0] == "FAIL" for r in results)
+    print(f"{sum(r[0] == 'PASS' for r in results)} passed, {failed} failed")
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":

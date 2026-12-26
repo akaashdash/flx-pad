@@ -28,6 +28,7 @@ Extended's Beat FX picks presets by position: after `--chains`, open Preferences
 | --- | --- |
 | PAD FX 1 | held: echo 1/4, 1/2, 1, reverb, flanger, phaser, low-pass, crush |
 | PAD FX 2 | held: loop roll 1/16, 1/8, 1/4, 1/2, trans 1/4, 1/2, brake, spinback |
+| BEAT JUMP pads 7 / 8 | back / forward 32 beats (Mixxx's own mapping: 8), as in Extended |
 | BEAT arrows | halve / double the effect time; SHIFT moves between effect slots |
 | CUE/LOOP CALL | resizes a running loop, otherwise jumps to the previous / next hot cue |
 | BEAT SYNC | press to lock, press again to release |
