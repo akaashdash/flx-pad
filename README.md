@@ -83,8 +83,16 @@ xcodebuild test -project FLXPad.xcodeproj -scheme FLXPad \
   -destination 'platform=iOS Simulator,name=iPad (A16)' -parallel-testing-enabled NO
 ```
 
-The UI tests tap and drag every control and compare the MIDI bytes with Mixxx's FLX4 mapping.
+The UI tests tap and drag most controls and compare the MIDI bytes with Mixxx's FLX4 mapping.
 They do not need Mixxx or the bridge.
+
+`BridgeTests` is an end-to-end check, skipped by default. With `swift tools/bridge.swift` and Mixxx
+running, and a track loaded on deck 1, run it with:
+
+```sh
+TEST_RUNNER_FLXPAD_REAL_BRIDGE=1 xcodebuild test -project FLXPad.xcodeproj -scheme FLXPad \
+  -destination 'platform=iOS Simulator,name=iPad (A16)' -only-testing:FLXPadUITests/BridgeTests
+```
 
 ## Local build (macOS)
 

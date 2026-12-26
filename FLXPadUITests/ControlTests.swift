@@ -1,6 +1,6 @@
 import XCTest
 
-/// Taps and drags every control and checks the MIDI bytes.
+/// Taps and drags most controls and checks the MIDI bytes.
 /// Expected values come from Mixxx's Pioneer-DDJ-FLX4.midi.xml, not from the app's own tables.
 final class ControlTests: XCTestCase {
     private var bridge: FakeBridge!
@@ -147,8 +147,21 @@ final class ControlTests: XCTestCase {
         XCTAssertTrue(platter.dropFirst().dropLast().allSatisfy { $0.hasPrefix("B0 22 ") })
     }
 
+    private let positionQuery: [UInt32] = [0x3016_0040, 0x0500_0004, 0x3034_0500, 0x5002_0000]
+
+    func testAnswersRepeatedQueryOnceUntilItPauses() {
+        for _ in 1...10 {
+            bridge.send(words: positionQuery)
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        XCTAssertEqual(bridge.drain().filter { $0.hasPrefix("B0 00 ") }.count, 1, "one reply to a keep-alive")
+        Thread.sleep(forTimeInterval: 2.5)
+        bridge.send(words: positionQuery)
+        XCTAssertEqual(bridge.drain().filter { $0.hasPrefix("B0 00 ") }.count, 1, "replies again after a pause")
+    }
+
     func testAnswersMixxxPositionQuery() {
-        bridge.send(words: [0x3016_0040, 0x0500_0004, 0x3034_0500, 0x5002_0000])
+        bridge.send(words: positionQuery)
         let messages = bridge.drain()
         XCTAssertEqual(value14(messages, "B0", 0x00), 0x2000, "tempo centred")
         XCTAssertEqual(value14(messages, "B0", 0x13), 0x3FFF, "channel fader up")

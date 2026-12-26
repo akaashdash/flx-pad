@@ -41,6 +41,7 @@ final class MIDI: ObservableObject {
     private let browser = NWBrowser(for: .bonjour(type: "_apple-midi._udp", domain: nil), using: .udp)
 
     private var sysex = UMP.SysExAssembler()
+    private var lastPositionQuery = -Double.infinity
 #if targetEnvironment(simulator)
     private var link: SimulatorLink?
     private var linked = false
@@ -79,7 +80,11 @@ final class MIDI: ObservableObject {
     private func handle(_ words: [UInt32]) {
         UMP.shortMessages(words).forEach { receive($0.0, $0.1, $0.2) }
         if sysex.feed(words).contains(FLX4.positionQuery) {
-            NotificationCenter.default.post(name: .resendPositions, object: nil)
+            // Mixxx repeats the query every 200 ms as a keep-alive. Answer only the first one after
+            // a pause, or the app would keep overriding changes made in Mixxx.
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastPositionQuery > 2 { NotificationCenter.default.post(name: .resendPositions, object: nil) }
+            lastPositionQuery = now
         }
     }
 
