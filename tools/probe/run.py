@@ -763,12 +763,19 @@ def main() -> None:
     port = int(sys.argv[2]) if len(sys.argv) > 2 else 51000
     m = Mixxx(port)
     time.sleep(1)
-    m.dump()
+    ready = False
+    for _ in range(30):  # Mixxx may still be starting, or analysing the tracks
+        m.dump()
+        ready = bool(m.names) and all(
+            m.get(g, "track_loaded") and m.get(g, "file_bpm") for g in (CH1, CH2)
+        )
+        if ready:
+            break
+        time.sleep(1)
     if not m.names:
         sys.exit("Mixxx did not answer: is the TEST mapping selected and enabled?")
-    missing = [g for g in (CH1, CH2) if not m.get(g, "track_loaded")]
-    if missing:
-        sys.exit(f"Load a track first on: {missing}")
+    if not ready:
+        sys.exit("Load an analysed track on both decks first")
     for status in (0xB0, 0xB1):  # silence both decks before anything plays
         m.sweep(status, 0x13, 0.3, 0.0)
     suites = {"built-in": built_in, "rekordbox": rekordbox, "extended": extended}
