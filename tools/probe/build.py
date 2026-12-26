@@ -1,0 +1,62 @@
+"""Builds throwaway copies of the three mappings with the probe added, in build/probe.
+
+Run: uv run --no-project tools/probe/build.py
+"""
+
+import re
+import shutil
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+BUNDLED = Path("/Applications/Mixxx.app/Contents/Resources/controllers")
+OUT = ROOT / "build" / "probe"
+PREFIX = "FLXPad-TEST-"
+
+DUMP = """      <control>
+        <group>[Master]</group>
+        <key>FLXPadProbe.dump</key>
+        <status>0x9D</status>
+        <midino>0x00</midino>
+        <options>
+          <Script-Binding />
+        </options>
+      </control>
+"""
+
+
+def build(source: Path, name: str, short: str) -> None:
+    xml = source.read_text(encoding="utf-8")
+    for script in re.findall(r'<file [^>]*filename="([^"]+)"', xml):
+        shutil.copy(source.parent / script, OUT / (PREFIX + script))
+        xml = xml.replace(f'filename="{script}"', f'filename="{PREFIX}{script}"')
+    xml, count = re.subn(r"<name>[^<]*</name>", f"<name>{name}</name>", xml, count=1)
+    assert count == 1
+    probe = f'  <file functionprefix="FLXPadProbe" filename="{PREFIX}probe.js" />\n    </scriptfiles>'
+    assert xml.count("</scriptfiles>") == 1 and xml.count("</controls>") == 1
+    xml = xml.replace("</scriptfiles>", probe).replace(
+        "</controls>", DUMP + "    </controls>"
+    )
+    (OUT / f"{PREFIX}{short}.midi.xml").write_text(xml, encoding="utf-8")
+
+
+def main() -> None:
+    shutil.rmtree(OUT, ignore_errors=True)
+    OUT.mkdir(parents=True)
+    shutil.copy(HERE / f"{PREFIX}probe.js", OUT)
+    dist = ROOT / "mappings" / "dist"
+    build(BUNDLED / "Pioneer-DDJ-FLX4.midi.xml", "TEST 1 built-in", "1-built-in")
+    build(
+        dist / "Pioneer-DDJ-FLX4-flxpad-rekordbox.midi.xml",
+        "TEST 2 rekordbox",
+        "2-rekordbox",
+    )
+    build(
+        dist / "Pioneer-DDJ-FLX4-flxpad-extended.midi.xml",
+        "TEST 3 extended",
+        "3-extended",
+    )
+
+
+if __name__ == "__main__":
+    main()

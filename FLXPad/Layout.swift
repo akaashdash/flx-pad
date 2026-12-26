@@ -188,7 +188,7 @@ struct PadsView: View {
     private func pad(_ index: Int) -> some View {
         var sent = (status: UInt8(0), note: UInt8(0))
         return Control("d\(deck + 1).pad\(index + 1)") {
-            let v = PadView("", color: .systemGray, title: { decks[deck].padMode.padLabel(index, deck: deck, profile: Profile.current) }) { down in
+            let v = PadView("", color: .systemGray) { down in // blank, like the hardware
                 if down {
                     let state = decks[deck]
                     sent = (FLX4.padStatus(deck, shift: state.shift), state.padMode.firstPad + UInt8(index))

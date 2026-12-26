@@ -66,6 +66,19 @@ On the **Core** plan or higher: Preferences → Controller → MIDI → choose t
 
 Extra mappings (Extended and rekordbox-style) are in [mappings/](mappings/README.md).
 
+## What the pads do (built-in mapping)
+
+The pads are blank, as on the FLX4. Pads are numbered 1-4 on the top row and 5-8 below.
+
+| Mode | Pads 1-8 |
+| --- | --- |
+| HOT CUE | hot cues 1-8 (SHIFT deletes) |
+| BEAT JUMP | back 1, forward 1, back 2, forward 2, back 4, forward 4, back 8, forward 8 beats |
+| BEAT LOOP | 1/4, 1/2, 1, 2, 4, 8, 16, 32 beats |
+| SAMPLER | samplers 1-4 and 9-12 (deck 2: 5-8 and 13-16) |
+| STEMS | 1-4 mute a stem, 5-8 effect on that stem |
+| KEY SHIFT | 0, +1, +2, +3, -3, -2, -1, 0 semitones |
+
 ## Simulator with Mixxx
 
 The iOS Simulator cannot see the Mac's MIDI ports, so a small bridge relays MIDI for it:

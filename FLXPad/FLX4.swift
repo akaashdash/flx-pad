@@ -68,38 +68,6 @@ enum FLX4 {
         var modeNote: UInt8 { [0x1B, 0x1E, 0x20, 0x22, 0x69, 0x6B, 0x6D, 0x6F][rawValue] }
         /// Note of pad 1; pad n sends firstPad + n - 1 on padStatus.
         var firstPad: UInt8 { UInt8(rawValue * 0x10) }
-
-        /// What pad `index` (0-7) does in the profile's mapping.
-        func padLabel(_ index: Int, deck: Int, profile: Profile = .builtIn) -> String {
-            let semitones = profile == .builtIn
-                ? ["0", "+1", "+2", "+3", "-3", "-2", "-1", "0"]
-                : ["+4", "+5", "+6", "+7", "0", "+1", "+2", "+3"]
-            switch self {
-            case .hotCue: return "CUE \(index + 1)"
-            case .padFX1, .padFX2:
-                guard profile.supports(.padFX) else { return "—" }
-                if profile == .rekordbox {
-                    return PadFXNames.label(bank: self == .padFX1 ? 0 : 1, index: index)
-                }
-                return "FX \(index + 1)"
-            case .beatJump: return ["◀ 1", "1 ▶", "◀ 2", "2 ▶", "◀ 4", "4 ▶", "◀ 8", "8 ▶"][index]
-            case .sampler: return "S\([1, 2, 3, 4, 9, 10, 11, 12][index] + deck * 4)"
-            case .stems:
-                if profile == .rekordbox { return semitones[index] }
-                return index < 4 ? "STEM \(index + 1)" : (profile == .extended ? "SOLO \(index - 3)" : "FX \(index - 3)")
-            case .beatLoop: return ["1/4", "1/2", "1", "2", "4", "8", "16", "32"][index]
-            case .keyShift: return semitones[index]
-            }
-        }
-    }
-
-    /// Pad FX names of the rekordbox-style mapping, in the order of its effect table.
-    enum PadFXNames {
-        static let banks = [
-            ["ECHO 1/4", "ECHO 1/2", "ECHO 1", "REVERB", "FLANGER", "PHASER", "FILTER", "CRUSH"],
-            ["ROLL 1/16", "ROLL 1/8", "ROLL 1/4", "ROLL 1/2", "TRANS 1/4", "TRANS 1/2", "BRAKE", "SPINBACK"],
-        ]
-        static func label(bank: Int, index: Int) -> String { banks[bank][index] }
     }
 
     /// Fader position (1 = top) -> tempo value. The hardware sends its minimum at the top ("-")
