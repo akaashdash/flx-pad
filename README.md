@@ -69,6 +69,7 @@ Extra mappings (Extended and rekordbox-style) are in [mappings/](mappings/README
 ## What the pads do (built-in mapping)
 
 The pads are blank, as on the FLX4. Pads are numbered 1-4 on the top row and 5-8 below.
+There are four mode buttons, as on the FLX4; holding that deck's SHIFT selects the mode printed underneath.
 
 | Mode | Pads 1-8 |
 | --- | --- |

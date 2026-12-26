@@ -136,19 +136,30 @@ final class ControlTests: XCTestCase {
         for title in ["Extended", "rekordbox", "Built-in"] {
             app.segmentedControls["profile"].buttons[title].tap()
             _ = bridge.drain()
-            assertTap("d1.mode.stems", "90", "69")
+            selectMode("d1", "hotCue", true, "90", "69")
             assertTap("d1.pad1", "97", "40")
             assertTap("smartCFX", "96", "00")
         }
     }
 
+    /// Selects a pad mode as on the board: the shifted ones need SHIFT held on that deck.
+    private func selectMode(_ deck: String, _ button: String, _ shifted: Bool, _ status: String, _ note: String) {
+        if shifted { control("\(deck).shift").tap() }
+        _ = bridge.drain()
+        assertTap("\(deck).mode.\(button)", status, note)
+        if shifted { control("\(deck).shift").tap() }
+        _ = bridge.drain()
+    }
+
     func testEveryPadModeOnBothDecks() {
-        let modes: [(String, String, Int)] = [("hotCue", "1B", 0x00), ("padFX1", "1E", 0x10), ("beatJump", "20", 0x20),
-                                               ("sampler", "22", 0x30), ("stems", "69", 0x40), ("padFX2", "6B", 0x50),
-                                               ("beatLoop", "6D", 0x60), ("keyShift", "6F", 0x70)]
+        let modes: [(String, Bool, String, Int)] = [
+            ("hotCue", false, "1B", 0x00), ("padFX1", false, "1E", 0x10), ("beatJump", false, "20", 0x20),
+            ("sampler", false, "22", 0x30), ("hotCue", true, "69", 0x40), ("padFX1", true, "6B", 0x50),
+            ("beatJump", true, "6D", 0x60), ("sampler", true, "6F", 0x70),
+        ]
         for (deck, button, pads) in [("d1", "90", "97"), ("d2", "91", "99")] {
-            for (mode, note, first) in modes {
-                assertTap("\(deck).mode.\(mode)", button, note)
+            for (mode, shifted, note, first) in modes {
+                selectMode(deck, mode, shifted, button, note)
                 for pad in 1...8 {
                     assertTap("\(deck).pad\(pad)", pads, String(format: "%02X", first + pad - 1))
                 }

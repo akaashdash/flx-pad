@@ -71,7 +71,9 @@ final class BridgeTests: XCTestCase {
     }
 
     func testBeatLoopPad() {
-        control("d1.mode.beatLoop").tap()
+        control("d1.shift").tap() // BEAT LOOP is SHIFT + BEAT JUMP
+        control("d1.mode.beatJump").tap()
+        control("d1.shift").tap()
         assertToggles("d1.pad3")
         control("d1.mode.hotCue").tap()
     }

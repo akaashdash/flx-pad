@@ -56,6 +56,9 @@ final class PadView: ControlView {
     private let latching: Bool
     private let lit: () -> Bool
     private let title: (() -> String)?
+    /// The SHIFT function printed under the button, and whether it is the one in use.
+    var shiftTitle: (() -> String)?
+    var shiftActive: () -> Bool = { false }
     private let onChange: (Bool) -> Void
     override var accessibilityValue: String? {
         get { latched || lit() || ledOn ? "lit" : "off" }
@@ -99,7 +102,15 @@ final class PadView: ControlView {
         path.lineWidth = down ? 2.5 : 1
         (down ? UIColor.white : color.withAlphaComponent(0.7)).setStroke()
         path.stroke()
-        drawText(title?() ?? label, in: r.insetBy(dx: 3, dy: 2), color: on ? .black : .white)
+        let text = on ? UIColor.black : .white
+        guard let shiftTitle else {
+            drawText(title?() ?? label, in: r.insetBy(dx: 3, dy: 2), color: text)
+            return
+        }
+        let inner = r.insetBy(dx: 3, dy: 3)
+        let (top, bottom) = inner.divided(atDistance: inner.height * 0.55, from: .minYEdge)
+        drawText(title?() ?? label, in: top, color: text.withAlphaComponent(shiftActive() ? 0.45 : 1))
+        drawText(shiftTitle(), in: bottom, size: 9, color: text.withAlphaComponent(shiftActive() ? 1 : 0.55))
     }
 }
 

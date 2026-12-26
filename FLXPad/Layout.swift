@@ -152,16 +152,12 @@ struct DeckView: View {
 
 struct PadsView: View {
     let deck: Int
-    private let modes = FLX4.PadMode.allCases
-
     var body: some View {
         VStack(spacing: 6) {
-            ForEach([0, 4], id: \.self) { row in
-                HStack(spacing: 6) {
-                    ForEach(modes[row..<row + 4], id: \.self) { modeButton($0) }
-                }
-                .frame(height: 30)
+            HStack(spacing: 6) {
+                ForEach(FLX4.PadMode.buttons, id: \.self) { modeButton($0) }
             }
+            .frame(height: 48)
             ForEach([0, 4], id: \.self) { row in
                 HStack(spacing: 6) {
                     ForEach(row..<row + 4, id: \.self) { pad($0) }
@@ -170,17 +166,23 @@ struct PadsView: View {
         }
     }
 
+    /// One of the board's four mode buttons; with this deck's SHIFT held it selects the second mode.
     private func modeButton(_ mode: FLX4.PadMode) -> some View {
-        Control("d\(deck + 1).mode.\(mode)") {
-            let v = PadView("", color: mode.color, lit: { decks[deck].padMode == mode },
+        var sent = mode
+        return Control("d\(deck + 1).mode.\(mode)") {
+            let current = { decks[deck].padMode }
+            let v = PadView("", color: mode.color, lit: { current() == mode || current() == mode.shifted },
                             title: { mode.label(Profile.current) }) { down in
                 if down {
-                    decks[deck].padMode = mode
-                    NotificationCenter.default.post(name: .ledChanged, object: nil) // repaint pads for the new mode
+                    sent = decks[deck].shift ? mode.shifted : mode
+                    decks[deck].padMode = sent
+                    NotificationCenter.default.post(name: .ledChanged, object: nil) // repaint for the new mode
                 }
-                MIDI.shared.note(FLX4.deckNote(deck), mode.modeNote, down)
+                MIDI.shared.note(FLX4.deckNote(deck), sent.modeNote, down)
             }
-            if mode == .padFX1 || mode == .padFX2 { v.dimmed = { !Profile.current.supports(.padFX) } }
+            v.shiftTitle = { mode.shifted.label(Profile.current) }
+            v.shiftActive = { current() == mode.shifted }
+            if mode == .padFX1 { v.dimmed = { !Profile.current.supports(.padFX) } }
             return v
         }
     }
@@ -203,8 +205,7 @@ struct PadsView: View {
 
 extension FLX4.PadMode {
     var color: UIColor {
-        [UIColor.systemPink, .systemIndigo, .systemBlue, .systemPurple,
-         .systemGreen, .systemIndigo, .systemYellow, .systemTeal][rawValue]
+        [UIColor.systemPink, .systemIndigo, .systemBlue, .systemPurple][rawValue % 4]
     }
 }
 

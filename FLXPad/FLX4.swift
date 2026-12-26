@@ -58,13 +58,17 @@ enum FLX4 {
     enum PadMode: Int, CaseIterable {
         case hotCue, padFX1, beatJump, sampler, stems, padFX2, beatLoop, keyShift
 
+        /// The four buttons on the board. SHIFT + button gives the mode in `shifted`.
+        static let buttons: [PadMode] = [.hotCue, .padFX1, .beatJump, .sampler]
+        var shifted: PadMode { PadMode(rawValue: rawValue + 4) ?? self }
+
         /// The Keyboard button (`stems`) is Stems in Mixxx's own mapping and Extended.
         func label(_ profile: Profile = .builtIn) -> String {
             if self == .stems, profile == .rekordbox { return "KEYBOARD" }
             return ["HOT CUE", "PAD FX 1", "BEAT JUMP", "SAMPLER", "STEMS", "PAD FX 2", "BEAT LOOP", "KEY SHIFT"][rawValue]
         }
 
-        /// Note of the mode button (deckNote). The bottom row is SHIFT + top row on the hardware.
+        /// Note the mode button sends (deckNote); the last four are sent with SHIFT held.
         var modeNote: UInt8 { [0x1B, 0x1E, 0x20, 0x22, 0x69, 0x6B, 0x6D, 0x6F][rawValue] }
         /// Note of pad 1; pad n sends firstPad + n - 1 on padStatus.
         var firstPad: UInt8 { UInt8(rawValue * 0x10) }
