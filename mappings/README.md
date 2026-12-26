@@ -5,9 +5,9 @@ Set the app's switch to match.
 
 | App | Mapping in Mixxx | Status |
 | --- | --- | --- |
-| Built-in | Pioneer DDJ-FLX4 (ships with Mixxx) | play, headphone cue, beat loop, hot cues and sync lock checked in Mixxx |
-| Extended | FLX-Pad Extended | [ElHanko's](elhanko/SOURCE.md), not yet tried with this app |
-| rekordbox | FLX-Pad rekordbox-style | logic tested with a stand-in, not yet tried in Mixxx |
+| Built-in | Pioneer DDJ-FLX4 (ships with Mixxx) | checked in Mixxx by `tools/test_all.py` |
+| Extended | FLX-Pad Extended | [ElHanko's](elhanko/SOURCE.md); checked in Mixxx, except its Beat FX and stems |
+| rekordbox | FLX-Pad rekordbox-style | checked in Mixxx by `tools/test_all.py` |
 
 ## Install
 
@@ -47,5 +47,8 @@ Known limits:
 ## Tests
 
 ```sh
-node --test mappings/tests/*.cjs
+uv run --no-project tools/test_all.py         # mapping logic, then all three mappings in Mixxx
+uv run --no-project tools/test_all.py --app   # also the app's tests in the simulator
 ```
+
+The Mixxx checks read settings, not sound. They close and reopen Mixxx, and restore its settings.
