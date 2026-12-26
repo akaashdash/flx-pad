@@ -32,7 +32,7 @@ targets:
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSLocalNetworkUsageDescription: FLX-Pad envoie le MIDI à ton ordinateur via le réseau local (rtpMIDI).
+        NSLocalNetworkUsageDescription: FLX-Pad sends MIDI to your computer over the local network (rtpMIDI).
         NSBonjourServices:
           - _apple-midi._udp
   FLXPadTests:

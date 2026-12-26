@@ -8,8 +8,8 @@
     name: "FLX-Pad",
     bundleIdentifier: "io.github.mathr81.flxpad",
     developerName: "Mathr81",
-    subtitle: "Contrôleur DJ façon DDJ-FLX4 en Wi-Fi",
-    localizedDescription: "Contrôleur DJ multitouch pour iPad qui envoie les messages MIDI d'une Pioneer DDJ-FLX4 via rtpMIDI. Marche avec le mapping DDJ-FLX4 de Mixxx.",
+    subtitle: "DDJ-FLX4-style DJ controller over Wi-Fi",
+    localizedDescription: "Multitouch DJ controller for iPad that sends the MIDI messages of a Pioneer DDJ-FLX4 over rtpMIDI. Works with Mixxx's DDJ-FLX4 mapping.",
     iconURL: $icon,
     tintColor: "#FF8C00",
     category: "entertainment",
@@ -20,7 +20,7 @@
     size: $size,
     appPermissions: {
       entitlements: [],
-      privacy: { NSLocalNetworkUsageDescription: "FLX-Pad envoie le MIDI à ton ordinateur via le réseau local (rtpMIDI)." }
+      privacy: { NSLocalNetworkUsageDescription: "FLX-Pad sends MIDI to your computer over the local network (rtpMIDI)." }
     }
   }],
   news: []

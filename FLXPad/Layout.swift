@@ -200,7 +200,7 @@ struct MixerView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(peers.isEmpty ? "○ En attente de rtpMIDI…" : "● " + peers.joined(separator: ", "))
+            Text(peers.isEmpty ? "○ Waiting for rtpMIDI…" : "● " + peers.joined(separator: ", "))
                 .font(.caption.bold())
                 .foregroundColor(peers.isEmpty ? .orange : .green)
                 .lineLimit(1)

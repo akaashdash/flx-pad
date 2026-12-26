@@ -1,63 +1,63 @@
 # FLX-Pad
 
-Contrôleur DJ multitouch pour iPad, qui envoie **les mêmes messages MIDI qu'une Pioneer DDJ-FLX4** en Wi-Fi (RTP-MIDI).
-La table MIDI vient du mapping officiel de Mixxx (`res/controllers/Pioneer-DDJ-FLX4.midi.xml`), donc le mapping FLX4 de Mixxx marche tel quel, stems compris.
+A multitouch DJ controller for iPad that sends **the same MIDI messages as a Pioneer DDJ-FLX4** over Wi-Fi (RTP-MIDI).
+The MIDI table comes from Mixxx's official mapping (`res/controllers/Pioneer-DDJ-FLX4.midi.xml`), so Mixxx's FLX4 mapping works as is, stems included.
 
-## Installer l'app (SideStore)
+## Install the app (SideStore)
 
-**Recommandé : la source**, qui donne les mises à jour directement dans SideStore. Dans SideStore → Sources → **+**, colle :
+**Recommended: the source**, which delivers updates directly in SideStore. In SideStore → Sources → **+**, paste:
 
 ```
 https://github.com/Mathr81/flx-pad/releases/latest/download/source.json
 ```
 
-Sinon, télécharge `FLXPad.ipa` depuis la dernière [release](https://github.com/Mathr81/flx-pad/releases/latest) et ouvre-le avec SideStore.
+Otherwise, download `FLXPad.ipa` from the latest [release](https://github.com/Mathr81/flx-pad/releases/latest) and open it with SideStore.
 
-Chaque push sur `main` publie une release `v0.1.<n>` avec l'IPA et `source.json`.
+Each push to `main` publishes a `v0.1.<n>` release with the IPA and `source.json`.
 
-Au premier lancement, accepte l'accès au **réseau local** (sinon le MIDI ne passe pas).
+On first launch, allow access to the **local network** (otherwise no MIDI gets through).
 
-## Connecter l'iPad au PC Windows
+## Connect the iPad to a Windows PC
 
-1. Installe **rtpMIDI** (Tobias Erichsen, gratuit) sur le PC. L'iPad et le PC doivent être sur le même Wi-Fi (5 GHz de préférence).
-2. Dans rtpMIDI : « My Sessions » → **+** → coche la session (son nom = le nom du port MIDI vu par les logiciels, ex. `FLX-Pad`).
-3. Lance FLX-Pad : l'iPad apparaît dans « Directory » → sélectionne-le → **Connect**. En haut de l'app, le point passe au vert.
+1. Install **rtpMIDI** (Tobias Erichsen, free) on the PC. The iPad and the PC must be on the same Wi-Fi (preferably 5 GHz).
+2. In rtpMIDI: "My Sessions" → **+** → tick the session (its name is the MIDI port name that software sees, e.g. `FLX-Pad`).
+3. Start FLX-Pad: the iPad appears under "Directory" → select it → **Connect**. The dot at the top of the app turns green.
 
-## Mixer avec Mixxx (gratuit)
+## Mix with Mixxx (free)
 
-1. Mixxx **2.6** ou plus (stems), sinon 2.4+ pour le reste.
-2. Préférences → Contrôleurs → le port rtpMIDI → **Activer** → mapping **Pioneer DDJ-FLX4**.
-3. Préférences → Son : choisis ta sortie audio.
+1. Mixxx **2.6** or later (stems), otherwise 2.4+ for everything else.
+2. Preferences → Controllers → the rtpMIDI port → **Enable** → mapping **Pioneer DDJ-FLX4**.
+3. Preferences → Sound Hardware: choose your audio output.
 
 ## Stems
 
-Sur Mixxx, mode de pads **STEMS** : pads 1-4 = mute des stems, pads 5-8 = effet par stem, SHIFT + pad = solo.
-Mixxx ne sépare pas en direct : il lit des fichiers **`.stem.mp4`** que tu prépares à l'avance avec un outil gratuit basé sur Demucs (par ex. `stemgen`).
+In Mixxx, the **STEMS** pad mode gives: pads 1-4 = mute stems, pads 5-8 = per-stem effect, SHIFT + pad = solo.
+Mixxx does not separate tracks live: it reads **`.stem.mp4`** files that you prepare in advance with a free Demucs-based tool (e.g. `stemgen`).
 
 ## rekordbox
 
-Avec le plan **gratuit**, rekordbox n'accepte en mode PERFORMANCE que les appareils Pioneer « Hardware Unlock ». FLX-Pad ne contourne pas ça.
-Avec le plan **Core** ou plus : Préférences → Contrôleur → MIDI → choisis le port rtpMIDI → **MIDI LEARN** pour assigner les contrôles.
+On the **free** plan, rekordbox only accepts Pioneer "Hardware Unlock" devices in PERFORMANCE mode. FLX-Pad does not circumvent this.
+On the **Core** plan or higher: Preferences → Controller → MIDI → choose the rtpMIDI port → **MIDI LEARN** to assign the controls.
 
-## Gestes
+## Gestures
 
-| Contrôle | Geste |
+| Control | Gesture |
 |---|---|
-| Jog, centre | toucher + tourner = scratch (SHIFT = recherche rapide) |
-| Jog, bord | tourner = pitch bend |
-| Knobs / faders | glisser (relatif) ; **double-tap = centre** (EQ, TEMPO, crossfader…) |
-| BROWSE | glisser haut/bas = défiler, tap = PUSH ; SHIFT = zoom waveform |
-| Modes de pads | ligne du bas = SHIFT + ligne du haut sur la vraie FLX4 ; chaque pad affiche sa fonction |
-| BEAT SYNC | appui long = sync verrouillé (Mixxx) |
+| Jog, centre | touch + turn = scratch (SHIFT = fast search) |
+| Jog, edge | turn = pitch bend |
+| Knobs / faders | drag (relative); **double-tap = centre** (EQ, TEMPO, crossfader…) |
+| BROWSE | drag up/down = scroll, tap = PUSH; SHIFT = waveform zoom |
+| Pad modes | bottom row = SHIFT + top row on the real FLX4; each pad shows its function |
+| BEAT SYNC | long press = sync lock (Mixxx) |
 
-## Limites
+## Limitations
 
-- Pas de mode PAD FX (non géré par le mapping Mixxx).
-- En BEAT JUMP, SHIFT + pads 7/8 change les tailles de saut : les libellés des pads ne suivent pas.
-- Pas de pré-écoute casque séparée sans carte son USB à 4 sorties (la FLX4 a la sienne).
-- L'app n'envoie rien à la connexion : les positions des faders se synchronisent au premier mouvement.
+- No PAD FX mode (not handled by the Mixxx mapping).
+- In BEAT JUMP, SHIFT + pads 7/8 changes the jump sizes: the pad labels do not follow.
+- No separate headphone preview without a 4-output USB sound card (the FLX4 has its own).
+- The app sends nothing on connect: fader positions sync on first movement.
 
-## Build local (macOS)
+## Local build (macOS)
 
 ```sh
 brew install xcodegen && xcodegen generate && open FLXPad.xcodeproj
