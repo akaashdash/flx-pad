@@ -51,6 +51,74 @@ final class ControlTests: XCTestCase {
         return msb << 7 | lsb
     }
 
+    func testShiftOnDeckTwo() {
+        control("d2.shift").tap()
+        XCTAssertEqual(bridge.drain(), ["91 3F 7F"])
+        for (name, note) in [("play", "0E"), ("cue", "48"), ("sync", "60"), ("loopIn", "4C"), ("loopOut", "4E"),
+                             ("reloop", "50"), ("callLeft", "3E"), ("callRight", "3D"), ("headphones", "68")] {
+            assertTap("d2.\(name)", "91", note)
+        }
+        assertTap("d2.pad3", "9A", "02")
+        control("d2.shift").tap()
+        XCTAssertEqual(bridge.drain(), ["91 3F 00"])
+    }
+
+    func testRemainingKnobsOnBothDecks() {
+        for (id, status, cc) in [("d1.eqLow", "B0", 0x0F), ("d2.trim", "B1", 0x04), ("d2.eqHi", "B1", 0x07),
+                                 ("d2.eqMid", "B1", 0x0B)] as [(String, String, UInt8)] {
+            drag(id, from: CGVector(dx: 0.5, dy: 0.8), to: CGVector(dx: 0.5, dy: 0.0))
+            XCTAssertGreaterThan(value14(bridge.drain(), status, cc) ?? 0, 0x2000, id)
+        }
+    }
+
+    func testShiftBrowseScrollAndShiftJog() {
+        control("d1.shift").tap()
+        _ = bridge.drain()
+        drag("browse", from: CGVector(dx: 0.5, dy: 0.2), to: CGVector(dx: 0.5, dy: 0.95))
+        let scroll = bridge.drain()
+        XCTAssertTrue(!scroll.isEmpty && scroll.allSatisfy { $0.hasPrefix("B6 64 ") }, "\(scroll.prefix(3))")
+        drag("d1.jog", from: CGVector(dx: 0.5, dy: 0.25), to: CGVector(dx: 0.75, dy: 0.5))
+        let platter = bridge.drain()
+        XCTAssertEqual(platter.first, "90 67 7F")
+        XCTAssertEqual(platter.last, "90 67 00")
+        XCTAssertTrue(platter.dropFirst().dropLast().allSatisfy { $0.hasPrefix("B0 29 ") }, "\(platter.prefix(3))")
+    }
+
+    func testEffectChannelSwitchesOffAgain() {
+        for (id, status, note) in [("fx.ch1", "94", "10"), ("fx.ch2", "95", "11")] {
+            control(id).tap()
+            XCTAssertEqual(bridge.drain(), ["\(status) \(note) 7F"])
+            control(id).tap()
+            XCTAssertEqual(bridge.drain(), ["\(status) \(note) 00"])
+        }
+    }
+
+    func testPadLightsFollowTheModeAndMeterFollowsMixxx() {
+        bridge.send(words: [0x2097_007F, 0x20B0_0264]) // hot cue pad 1 lit, deck 1 level
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(control("d1.pad1").value as? String, "lit")
+        XCTAssertEqual(control("d2.pad1").value as? String, "off")
+        XCTAssertEqual(control("d1.meter").value as? String, "lit")
+        control("d1.mode.beatJump").tap()
+        XCTAssertEqual(control("d1.pad1").value as? String, "off", "the hot cue light belongs to the other mode")
+    }
+
+    /// Takes pictures over more than one blink: a Shift mode must change, a normal mode must not.
+    func testModeLightReallyBlinksOnScreen() {
+        func looks(_ id: String) -> Int {
+            var seen = Set<Data>()
+            for _ in 1...8 {
+                seen.insert(control(id).screenshot().pngRepresentation)
+                Thread.sleep(forTimeInterval: 0.13)
+            }
+            return seen.count
+        }
+        XCTAssertEqual(looks("d1.mode.hotCue"), 1, "steady")
+        selectMode("d1", "beatJump", true, "90", "6D")
+        XCTAssertGreaterThan(looks("d1.mode.beatJump"), 1, "blinking")
+        XCTAssertEqual(looks("d1.mode.hotCue"), 1, "the others stay still")
+    }
+
     func testDeckButtonsOnBothDecks() {
         for (deck, status) in [("d1", "90"), ("d2", "91")] {
             for (name, note) in [("play", "0B"), ("cue", "0C"), ("sync", "58"), ("loopIn", "10"), ("loopOut", "11"),

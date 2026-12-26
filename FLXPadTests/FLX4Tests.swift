@@ -52,4 +52,16 @@ final class FLX4Tests: XCTestCase {
         XCTAssertEqual(FLX4.PadMode.stems.label(.builtIn), "STEMS")
         XCTAssertEqual(FLX4.PadMode.stems.label(.rekordbox), "KEYBOARD")
     }
+
+    func testProfilesDimWhatTheirMappingIgnores() {
+        XCTAssertFalse(Profile.builtIn.supports(.padFX))
+        XCTAssertFalse(Profile.builtIn.supports(.smartCFX))
+        XCTAssertTrue(Profile.extended.supports(.smartCFX))
+        XCTAssertFalse(Profile.extended.supports(.outputLevels))
+        XCTAssertTrue(Profile.rekordbox.supports(.outputLevels))
+    }
+
+    func testModeButtonsAndTheirShiftModes() {
+        XCTAssertEqual(FLX4.PadMode.buttons.map(\.shifted), [.stems, .padFX2, .beatLoop, .keyShift])
+    }
 }

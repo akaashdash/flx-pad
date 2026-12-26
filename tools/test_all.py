@@ -1,15 +1,18 @@
 """One command for every test.
 
     uv run --no-project tools/test_all.py             # mapping logic, then all three mappings in Mixxx
-    uv run --no-project tools/test_all.py --app       # also the app's own tests in the simulator
+    uv run --no-project tools/test_all.py --app       # also the app's tests, including the live ones
     uv run --no-project tools/test_all.py rekordbox   # only one mapping in Mixxx
 
 For the Mixxx part it closes and reopens Mixxx for each mapping, selects a throwaway TEST copy in
 mixxx.cfg and loads two tracks. Afterwards it restores Mixxx's settings, removes the test files
-and reopens Mixxx. Leave Mixxx in front while it runs: it only scrolls its library when focused.
+and reopens Mixxx. It plays through the MacBook speakers; some checks are audible. Leave Mixxx in front while it runs:
+it only scrolls its library when focused.
 """
 
 import argparse
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -22,7 +25,23 @@ SETTINGS = (
     Path.home()
     / "Library/Containers/org.mixxx.mixxx/Data/Library/Application Support/Mixxx"
 )
-CONFIG, EFFECTS = SETTINGS / "mixxx.cfg", SETTINGS / "effects.xml"
+CONFIG = SETTINGS / "mixxx.cfg"
+SOUND = SETTINGS / "soundconfig.xml"
+SAVED = [
+    CONFIG,
+    SOUND,
+    SETTINGS / "effects.xml",
+    SETTINGS / "samplers.xml",
+]  # restored afterwards
+# Without an output device Mixxx stops at a dialog, so tests use the Mac's own speakers.
+SPEAKERS = """<!DOCTYPE SoundManagerConfig>
+<SoundManagerConfig api="Core Audio" deck_count="4"
+  force_network_clock="0" latency="5" samplerate="48000" sync_buffers="2">
+ <SoundDevice name="MacBook Pro Speakers" portAudioIndex="1">
+  <output channel="0" channel_count="2" index="0" type="Master"/>
+ </SoundDevice>
+</SoundManagerConfig>
+"""
 CONTROLLERS = SETTINGS / "controllers"
 BACKUP = ROOT / "build" / "mixxx-backup"
 BUNDLED = (
@@ -45,15 +64,21 @@ def mixxx_running() -> bool:
 def quit_mixxx() -> None:
     if not mixxx_running():
         return
-    subprocess.run(
-        ["osascript", "-e", 'tell application "Mixxx" to quit'], capture_output=True
-    )
-    for _ in range(40):
+    for second in range(60):
         if not mixxx_running():
             time.sleep(1)
             return
+        if (
+            second % 8 == 0
+        ):  # a request made while Mixxx is still starting is ignored, so ask again
+            subprocess.run(
+                ["osascript", "-e", 'tell application "Mixxx" to quit'],
+                capture_output=True,
+            )
         time.sleep(1)
-    sys.exit("Mixxx did not close. Close it yourself and run this again.")
+    sys.exit(
+        "Mixxx did not close. It may be asking to confirm, for example because a deck is playing."
+    )
 
 
 def select_mapping(path: str) -> None:
@@ -100,24 +125,34 @@ def start_bridge() -> subprocess.Popen | None:
     sys.exit("The MIDI bridge did not start")
 
 
-def app_in_simulator(action: str) -> None:
-    subprocess.run(
-        ["xcrun", "simctl", action, "booted", "io.github.mathr81.flxpad"],
+DEVELOPER = "/Applications/Xcode.app/Contents/Developer"
+APP = "io.github.mathr81.flxpad"
+SIMULATOR = "platform=iOS Simulator,name=iPad (A16)"
+
+
+def stop_apps() -> None:
+    """Quits the app in every booted simulator: a leftover one would take the bridge from a test."""
+    env = {**os.environ, "DEVELOPER_DIR": DEVELOPER}
+    listed = subprocess.run(
+        ["xcrun", "simctl", "list", "devices", "booted", "-j"],
         capture_output=True,
-        env={
-            "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer",
-            "PATH": "/usr/bin:/bin",
-        },
+        text=True,
+        env=env,
     )
+    for devices in json.loads(listed.stdout or '{"devices": {}}')["devices"].values():
+        for device in devices:
+            subprocess.run(
+                ["xcrun", "simctl", "terminate", device["udid"], APP],
+                capture_output=True,
+                env=env,
+            )
 
 
-def app_tests() -> int:
-    developer = "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer"
-    if run("xcodegen", "generate"):
-        return 1
+def xcodebuild(*extra: str, env: tuple[str, ...] = ()) -> int:
     return run(
         "env",
-        developer,
+        f"DEVELOPER_DIR={DEVELOPER}",
+        *env,
         "xcodebuild",
         "test",
         "-quiet",
@@ -126,15 +161,46 @@ def app_tests() -> int:
         "-scheme",
         "FLXPad",
         "-destination",
-        "platform=iOS Simulator,name=iPad (A16)",
+        SIMULATOR,
         "-parallel-testing-enabled",
         "NO",
         "-derivedDataPath",
         "build",
+        *extra,
     )
 
 
-def mixxx_tests(mappings: list[str]) -> list[str]:
+def app_tests() -> int:
+    if run("env", f"DEVELOPER_DIR={DEVELOPER}", "xcodegen", "generate"):
+        return 1
+    return xcodebuild()
+
+
+def live_app_tests(tracks: list[Path]) -> int:
+    """The app's own taps against Mixxx's own mapping, through the bridge."""
+    print("\n=== the app against Mixxx", flush=True)
+    stop_apps()
+    open_mixxx(BUNDLED, tracks)
+    result = xcodebuild(
+        "-only-testing:FLXPadUITests/BridgeTests",
+        env=("TEST_RUNNER_FLXPAD_REAL_BRIDGE=1",),
+    )
+    stop_apps()
+    return result
+
+
+def open_mixxx(mapping: str, tracks: list[Path]) -> None:
+    quit_mixxx()
+    select_mapping(mapping)
+    SOUND.write_text(SPEAKERS, encoding="utf-8")
+    subprocess.run(["open", "-a", "Mixxx", "--args", *map(str, tracks)], check=True)
+    time.sleep(8)
+    subprocess.run(
+        ["osascript", "-e", 'tell application "Mixxx" to activate'], capture_output=True
+    )
+
+
+def mixxx_tests(mappings: list[str], app: bool) -> list[str]:
     tracks = sorted(MUSIC.glob("*.mp3"))[:2]
     if len(tracks) < 2:
         sys.exit(f"Put two test tracks in {MUSIC}")
@@ -143,7 +209,7 @@ def mixxx_tests(mappings: list[str]) -> list[str]:
     was_running = mixxx_running()
     quit_mixxx()
     BACKUP.mkdir(parents=True, exist_ok=True)
-    for file in (CONFIG, EFFECTS):
+    for file in SAVED:
         shutil.copy2(file, BACKUP / file.name)
     CONTROLLERS.mkdir(exist_ok=True)
     copied = [CONTROLLERS / f.name for f in (ROOT / "build" / "probe").iterdir()]
@@ -151,25 +217,28 @@ def mixxx_tests(mappings: list[str]) -> list[str]:
     try:
         for source in (ROOT / "build" / "probe").iterdir():
             shutil.copy(source, CONTROLLERS / source.name)
-        app_in_simulator("terminate")  # the checker takes the app's place on the bridge
+        stop_apps()  # the checker takes the app's place on the bridge
         bridge = start_bridge()
         for mapping in mappings:
             print(f"\n=== {mapping} mapping in Mixxx", flush=True)
-            quit_mixxx()
-            select_mapping(str(CONTROLLERS / f"FLXPad-TEST-{TESTS[mapping]}.midi.xml"))
-            subprocess.run(
-                ["open", "-a", "Mixxx", "--args", *map(str, tracks)], check=True
-            )
-            time.sleep(8)
-            subprocess.run(
-                ["osascript", "-e", 'tell application "Mixxx" to activate'],
-                capture_output=True,
+            stop_apps()
+            open_mixxx(
+                str(CONTROLLERS / f"FLXPad-TEST-{TESTS[mapping]}.midi.xml"), tracks
             )
             if run("uv", "run", "--no-project", "tools/probe/run.py", mapping):
                 failed.append(mapping)
+        if app and live_app_tests(tracks):
+            failed.append("live app tests")
     finally:
         quit_mixxx()
-        for file in (CONFIG, EFFECTS):
+        for file in SAVED:
+            if file == SOUND and "<SoundDevice " not in (BACKUP / file.name).read_text(
+                encoding="utf-8"
+            ):
+                print(
+                    "Mixxx had no output configured, so it is left on the MacBook speakers."
+                )
+                continue
             shutil.copy2(BACKUP / file.name, file)
         # Never leave the controller pointing at a test file that is about to be removed.
         if "FLXPad-TEST-" in CONFIG.read_text(encoding="utf-8"):
@@ -177,11 +246,11 @@ def mixxx_tests(mappings: list[str]) -> list[str]:
         for file in copied:
             file.unlink(missing_ok=True)
         if bridge:
-            print(
-                "Note: the bridge this run started is stopping; run `swift tools/bridge.swift` to use the app."
-            )
             bridge.terminate()
-        if was_running:
+            print(
+                "To use the app: run `swift tools/bridge.swift`, THEN open Mixxx (it looks for MIDI at startup)."
+            )
+        elif was_running:
             subprocess.run(["open", "-a", "Mixxx"])
     return failed
 
@@ -205,7 +274,7 @@ def main() -> None:
         failed.append("mapping logic")
     if args.app and app_tests():
         failed.append("app tests")
-    failed += mixxx_tests(args.mappings or list(TESTS))
+    failed += mixxx_tests(args.mappings or list(TESTS), args.app)
     print("\nALL TESTS PASSED" if not failed else f"\nFAILED: {', '.join(failed)}")
     sys.exit(1 if failed else 0)
 
