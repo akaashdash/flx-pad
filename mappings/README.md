@@ -55,7 +55,7 @@ The Mixxx checks read settings, not sound. They close and reopen Mixxx, and rest
 
 ## Shift functions that differ from rekordbox
 
-Each "Here" entry was checked in Mixxx. Do not rely on them when moving to rekordbox.
+The "Here" entries were checked in Mixxx, except SHIFT + LOAD on deck 2 and in Built-in, which come from reading the mapping. Do not rely on them when moving to rekordbox.
 
 | Control | rekordbox | Here |
 | --- | --- | --- |
@@ -73,4 +73,3 @@ Each "Here" entry was checked in Mixxx. Do not rely on them when moving to rekor
 - **Extended and rekordbox-style:** pressing HOT CUE while already in Hot Cue mode switches to another bank of cues.
 - **Extended:** vinyl mode starts off, so touching the platter does not scratch a playing track until
   SHIFT + 4 BEAT/EXIT.
-- **Built-in:** in the tests, deck 1 once did not scratch directly after a SHIFT + jog search. Cause unknown.
