@@ -33,7 +33,7 @@ FLXPadProbe.list = function() {
         });
     });
     add("[Sampler1]", ["track_loaded", "play"]);
-    add("[Sampler9]", ["track_loaded", "play"]);
+    add("[Sampler5]", ["track_loaded", "play"]);
     add("[Library]", ["focused_widget"]);
     add("[Master]", ["maximize_library"]);
     return out;

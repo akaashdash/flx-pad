@@ -22,6 +22,11 @@ SHIFT_IN, SHIFT_OUT, SHIFT_EXIT, SHIFT_LEFT, SHIFT_RIGHT = 0x4C, 0x4E, 0x50, 0x3
 PHONES, SHIFT_PHONES, TOUCH, SHIFT_TOUCH = 0x54, 0x68, 0x36, 0x67
 
 
+def hot_cue_mode(m: Mixxx, d: Deck) -> None:
+    m.press(d.note, 0x20)
+    m.press(d.note, 0x1B)
+
+
 def transport(m: Mixxx, d: Deck, mapping: str) -> None:
     name = f"(deck {d.n})"
     stop(m)
@@ -77,7 +82,7 @@ def transport(m: Mixxx, d: Deck, mapping: str) -> None:
             on != before == d.get(m, "quantize"),
             (before, on),
         )
-    else:
+    elif mapping == "rekordbox":
         with shift(m, d):
             with held(m, d.note, SHIFT_PHONES):
                 tapping = d.get(m, "bpm_tap")
@@ -86,6 +91,23 @@ def transport(m: Mixxx, d: Deck, mapping: str) -> None:
             tapping == 1 and d.get(m, "bpm_tap") == 0,
             tapping,
         )
+    else:
+        for control, wait, label in (
+            ("quantize", 0.1, "a tap toggles quantize"),
+            ("keylock", 1.2, "holding toggles key lock"),
+        ):
+            seen = [d.get(m, control)]
+            with shift(m, d):
+                for _ in range(2):
+                    with held(m, d.note, SHIFT_PHONES, wait):
+                        pass
+                    time.sleep(0.4)
+                    seen.append(d.get(m, control))
+            check(
+                f"SHIFT+headphone CUE: {label} {name}",
+                seen[1] != seen[0] == seen[2],
+                seen,
+            )
 
 
 def tempo(m: Mixxx, d: Deck, mapping: str) -> None:
@@ -104,12 +126,14 @@ def tempo(m: Mixxx, d: Deck, mapping: str) -> None:
         abs(d.get(m, "bpm") - base) < 0.3,
         d.get(m, "bpm"),
     )
-    ranges = (
-        [0.06, 0.1, 0.16, 1.0] if mapping == "rekordbox" else [0.06, 0.1, 0.16, 0.25]
-    )
+    ranges = {
+        "built-in": [0.06, 0.1, 0.16, 0.25],
+        "rekordbox": [0.06, 0.1, 0.16, 1.0],
+        "extended": [0.08, 0.16, 0.32, 0.64, 1.0],
+    }[mapping]
     seen = []
     with shift(m, d):
-        for _ in range(4):
+        for _ in ranges:
             m.press(d.note, SHIFT_SYNC)
             seen.append(round(d.get(m, "rateRange"), 2))
     check(
@@ -135,7 +159,14 @@ def sync(m: Mixxx, d: Deck, mapping: str) -> None:
                 break
             m.press(deck.note, SHIFT_SYNC)
         m.sweep(deck.cc, 0x00, 0.5, 0.5)
-    m.sweep(d.cc, 0x00, 0.5, 0.65)
+    for start, end in (
+        (0.5, 0.0),
+        (0.0, 1.0),
+        (1.0, 0.65),
+    ):  # so the fader is really in control
+        m.sweep(d.cc, 0x00, start, end)
+    if tempo_matched(m, d):  # this fader position happens to be the other deck's tempo
+        m.sweep(d.cc, 0x00, 0.65, 0.58)
     apart = not tempo_matched(m, d)
     m.press(d.note, SYNC, 0.8)
     check(
@@ -235,9 +266,6 @@ def jog(m: Mixxx, d: Deck, mapping: str) -> None:
         ahead > 0 > back,
         (ahead, back),
     )
-    with shift(m, d):
-        search = turn(0x29, 66)
-    check(f"SHIFT+jog searches faster {name}", search > ahead > 0, (ahead, search))
     before = position(m, d)
     with held(m, d.note, TOUCH, 0.3):
         touching = d.get(m, "scratch2_enable")
@@ -249,6 +277,9 @@ def jog(m: Mixxx, d: Deck, mapping: str) -> None:
         touching == 1 and scratched != 0,
         (touching, scratched),
     )
+    with shift(m, d):
+        search = turn(0x29, 66)
+    check(f"SHIFT+jog searches faster {name}", search > ahead > 0, (ahead, search))
     with shift(m, d):
         with held(m, d.note, SHIFT_TOUCH, 0.1):
             shifted = turn(0x29, 66)
@@ -340,19 +371,26 @@ def loops(m: Mixxx, d: Deck, mapping: str) -> None:
             (d.get(m, "loop_enabled"), d.get(m, "play")),
         )
     else:
-        with shift(m, d):
-            m.press(d.note, SHIFT_EXIT, 0.6)
-        if mapping == "extended":  # turns vinyl mode off and on again
-            with held(m, d.note, TOUCH, 0.3):
-                off = d.get(m, "scratch2_enable")
+        if mapping == "rekordbox":
             with shift(m, d):
                 m.press(d.note, SHIFT_EXIT, 0.6)
-            with held(m, d.note, TOUCH, 0.3):
-                again = d.get(m, "scratch2_enable")
+        if (
+            mapping == "extended"
+        ):  # turns vinyl mode off and on again; it matters only while playing
+            m.press(d.note, 0x0B, 0.5)
+            seen = []
+            for toggle in (False, True, True):
+                if toggle:
+                    with shift(m, d):
+                        m.press(d.note, SHIFT_EXIT, 0.6)
+                with held(m, d.note, TOUCH, 0.3):
+                    seen.append(d.get(m, "scratch2_enable"))
+                time.sleep(0.4)
+            m.press(d.note, 0x0B)
             check(
-                f"SHIFT+EXIT switches vinyl mode off and on {name}",
-                off == 0 and again == 1,
-                (off, again),
+                f"vinyl mode starts off; SHIFT+EXIT switches it on and off {name}",
+                seen == [0, 1, 0],
+                seen,
             )
         else:
             now = (d.get(m, "loop_enabled"), d.get(m, "play"))
@@ -430,7 +468,7 @@ def hot_cues(m: Mixxx, d: Deck, mapping: str) -> None:
     name = f"(deck {d.n})"
     stop(m)
     seek_middle(m, d)
-    m.press(d.note, 0x1B)
+    hot_cue_mode(m, d)
     free = free_pads(m, d)
     if not free:
         note(f"hot cues {name}", "all eight pads already hold a cue; not tested")
@@ -446,9 +484,9 @@ def hot_cues(m: Mixxx, d: Deck, mapping: str) -> None:
             (stored, light),
         )
         if pad == free[-1]:
-            m.press(d.note, 0x1B)
+            hot_cue_mode(m, d)
             forward(m, d, 0.08)
-            m.press(d.note, 0x1B)
+            hot_cue_mode(m, d)
             m.press(d.pad, pad, 0.6)
             check(
                 f"the same pad jumps back to it {name}",
@@ -505,7 +543,7 @@ def keyboard(m: Mixxx, d: Deck, mapping: str) -> None:
     name = f"(deck {d.n})"
     stop(m)
     seek_middle(m, d)
-    m.press(d.note, 0x1B)
+    hot_cue_mode(m, d)
     free = free_pads(m, d)
     if not free:
         note(f"keyboard mode {name}", "no free hot cue pad; not tested")
@@ -529,12 +567,22 @@ def keyboard(m: Mixxx, d: Deck, mapping: str) -> None:
         (got, landed),
     )
     stop(m)
-    m.press(d.note, 0x1B)
+    hot_cue_mode(m, d)
     with shift(m, d):
         m.press(d.shift_pad, cue, 0.6)
 
 
+def mode_buttons(m: Mixxx, d: Deck, mapping: str) -> None:
+    dark = []
+    for button in (0x1E, 0x20, 0x22, 0x69, 0x6B, 0x6D, 0x6F, 0x1B):
+        m.press(d.note, button, 0.3)
+        if not m.led(d.note, button):
+            dark.append(f"{button:#04x}")
+    check(f"every pad mode button is accepted and lights (deck {d.n})", not dark, dark)
+
+
 DECK_CHECKS = (
+    mode_buttons,
     transport,
     tempo,
     sync,

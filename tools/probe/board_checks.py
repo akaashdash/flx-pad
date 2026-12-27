@@ -104,6 +104,8 @@ def beat_fx(m: Mixxx, mapping: str) -> None:
             )
             m.press(FX, RIGHT)
     slot = slot_of(unit, int(m.get(unit, "focused_effect")) or 1)
+    if not m.get(slot, "loaded_effect"):
+        m.press(FX, SELECT, 0.6)  # an empty slot is skipped on the way back
     first = m.get(slot, "loaded_effect")
     m.press(FX, SELECT, 0.6)
     second = m.get(slot, "loaded_effect")
@@ -124,15 +126,29 @@ def beat_fx(m: Mixxx, mapping: str) -> None:
         flipped != before == m.get(slot, "enabled"),
         (before, flipped),
     )
+
+    def fx_state() -> tuple:
+        return (
+            [m.get(slot_of(unit, i), "enabled") for i in (1, 2, 3)],
+            m.get(unit, "mix"),
+        )
+
     if not m.get(slot, "enabled"):
-        m.press(FX, ON)
+        m.press(FX, ON, 0.6)
+    for value in (
+        127,
+        100,
+        127,
+    ):  # tell Mixxx where the LEVEL knob is, as the app does on connecting
+        m.send(FX_CC, LEVEL, value, 0.3)
+    before = fx_state()
     with shift(m):
-        m.press(FX, SHIFT_ON, 0.5)
-    off = [m.get(slot_of(unit, i), "enabled") for i in (1, 2, 3)]
+        m.press(FX, SHIFT_ON, 0.8)
+    after = fx_state()
     check(
         "SHIFT+ON switches every Beat FX off",
-        off == [0, 0, 0] and m.get(unit, "mix") == 0,
-        (off, m.get(unit, "mix")),
+        after == ([0, 0, 0], 0),
+        {"before": before, "after": after},
     )
 
     values = []
@@ -496,7 +512,7 @@ def waveform_zoom(m: Mixxx, mapping: str) -> None:
 
 def sampler(m: Mixxx, d: Deck, mapping: str) -> None:
     name = f"(deck {d.n})"
-    group = f"[Sampler{1 + (d.n - 1) * 8}]"
+    group = f"[Sampler{1 + (d.n - 1) * 4}]"
     if m.get(group, "track_loaded"):
         note(f"sampler {name}", "its first slot already holds a sample; not tested")
         return

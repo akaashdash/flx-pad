@@ -55,14 +55,22 @@ The Mixxx checks read settings, not sound. They close and reopen Mixxx, and rest
 
 ## Shift functions that differ from rekordbox
 
-Skipped on purpose. Do not rely on the app's behaviour for these when moving to rekordbox.
+Each "Here" entry was checked in Mixxx. Do not rely on them when moving to rekordbox.
 
 | Control | rekordbox | Here |
 | --- | --- | --- |
-| SHIFT + PLAY | stutter from the temporary cue (could be added) | nothing |
-| SHIFT + headphone CUE | tap tempo (could be added) | quantize (Built-in); the other mappings have their own action |
+| SHIFT + PLAY | stutter from the temporary cue (could be added) | plays backwards while held |
+| SHIFT + headphone CUE | tap tempo | rekordbox-style: tap tempo. Built-in: quantize. Extended: quantize, or key lock if held |
 | SHIFT + CUE/LOOP CALL | delete or save a cue or loop | jumps 32 beats |
-| SHIFT + 4 BEAT/EXIT | set the nearest loop as active | the mapping's own loop action |
-| SHIFT + LOAD | sort the track list | differs |
-| SMART CFX, with or without SHIFT | on/off, change effect | nothing |
+| SHIFT + 4 BEAT/EXIT | set the nearest loop as active | Built-in: restart the loop, stopped. Extended: vinyl mode. rekordbox-style: nothing |
+| SHIFT + LOAD | sort the track list | Built-in: nothing. Others: LOAD 1 enlarges the library |
+| SMART CFX | on/off; SHIFT changes the effect | Built-in: nothing. Others: as rekordbox, using Mixxx's filter effects |
 | SHIFT + faders | fader start | not in the app |
+
+## Behaviour worth knowing
+
+- **Built-in:** Beat FX SELECT, ON and SHIFT + LEVEL do nothing until a BEAT arrow has highlighted a slot.
+- **Extended and rekordbox-style:** pressing HOT CUE while already in Hot Cue mode switches to another bank of cues.
+- **Extended:** vinyl mode starts off, so touching the platter does not scratch a playing track until
+  SHIFT + 4 BEAT/EXIT.
+- **Built-in:** in the tests, deck 1 once did not scratch directly after a SHIFT + jog search. Cause unknown.
