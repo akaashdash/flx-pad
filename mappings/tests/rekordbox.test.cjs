@@ -87,7 +87,7 @@ test("rolls, brake and spinback start and stop on the right deck", () => {
     pad(m, 0x56, 0);
     assert.deepEqual(m.calls, [
         ["[Channel2]", "beatlooproll_0.25_activate", 1], ["[Channel2]", "beatlooproll_0.25_activate", 0],
-        ["brake", 1, true], ["brake", 1, false],
+        ["brake", 1, true], ["brake", 1, false], ["[Channel1]", "scratch2", 0],
     ]);
 });
 
@@ -166,5 +166,16 @@ test("every script function the XML names exists", () => {
         for (const [, key] of xml.matchAll(/<key>((?:PioneerDDJFLX4|FLXPadRekordbox)\.[\w.]+)<\/key>/g)) {
             assert.equal(m.run(`typeof ${key}`), "function", `${key} in ${name}`);
         }
+    }
+});
+
+test("letting go of brake or spinback leaves no speed behind for the next platter touch", () => {
+    for (const [note, name] of [[0x56, "brake"], [0x57, "spinback"]]) {
+        const m = load();
+        pad(m, note, 127);
+        m.set("[Channel1]", "scratch2", -16);
+        pad(m, note, 0);
+        assert.ok(m.calls.some(([k, deck, on]) => k === name && deck === 1 && on === false));
+        assert.equal(m.get("[Channel1]", "scratch2"), 0);
     }
 });

@@ -88,10 +88,11 @@ FLXPadRekordbox.stop = function(group, pad) {
     const deck = script.deckFromGroup(group);
     if (fx.roll) {
         engine.setValue(group, "beatlooproll_" + fx.roll + "_activate", 0);
-    } else if (fx.brake) {
-        engine.brake(deck, false);
-    } else if (fx.spinback) {
-        engine.spinback(deck, false);
+    } else if (fx.brake || fx.spinback) {
+        engine[fx.brake ? "brake" : "spinback"](deck, false);
+        // Mixxx keeps the last speed in scratch2, and the next platter touch can play it for a
+        // moment: after a spinback that throws the deck back by seconds.
+        engine.setValue(group, "scratch2", 0);
     } else {
         FLXPadRekordbox.cancelTimer(group);
         engine.setValue(FLXPadRekordbox.unit(group), "group_" + group + "_enable", 0);
