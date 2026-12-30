@@ -1,5 +1,7 @@
 """The connection to Mixxx through tools/bridge.swift, and what every check uses."""
 
+import fcntl
+import os
 import re
 import socket
 import struct
@@ -12,6 +14,33 @@ from pathlib import Path
 CH1, CH2 = "[Channel1]", "[Channel2]"
 SHIFT = 0x3F
 SIZES = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4]
+
+# A wait between these lengths only lets Mixxx react, so it ends once the probe says that Mixxx
+# has. Shorter ones are holds and pacing, longer ones wait for the music or a script's timer.
+SHORT, LONG = 0.15, 0.5
+SETTLE = 0.08  # for the engine and Mixxx's main thread to act on what the script did
+# The same button is not pressed again sooner than this, or a mapping could take it for a
+# double press (LOAD waits 400 ms, Mixxx's own instant double 500 ms).
+REPRESS = 0.55
+
+
+class Front:
+    """One test at a time may have its Mixxx in front, across processes."""
+
+    file = None
+
+    @classmethod
+    def take(cls) -> None:
+        path = os.environ.get("FLXPAD_FRONT_LOCK")
+        if path and not cls.file:
+            cls.file = open(path, "w")
+            fcntl.flock(cls.file, fcntl.LOCK_EX)
+
+    @classmethod
+    def release(cls) -> None:
+        if cls.file:
+            cls.file.close()
+            cls.file = None
 
 
 class Mixxx:
@@ -29,6 +58,10 @@ class Mixxx:
         self.sent: set[tuple[int, int]] = (
             set()
         )  # every (status, note or CC) sent, for coverage
+        self.fast = os.environ.get("FLXPAD_FAST") == "1"
+        self.pressed: dict[tuple[int, int], float] = {}
+        self.ping, self.echo = 0, 0
+        self.echoed = threading.Condition()
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self) -> None:
@@ -69,7 +102,11 @@ class Mixxx:
         if not data or data[0] != 0x7D:
             return
         key, _, value = bytes(data[1:]).decode().partition("=")
-        if key.startswith("n"):
+        if key == "p":
+            with self.echoed:
+                self.echo = int(value)
+                self.echoed.notify_all()
+        elif key.startswith("n"):
             group, _, control = value.partition("|")
             self.names[int(key[1:])] = (group, control)
             self.index[(group, control)] = int(key[1:])
@@ -77,14 +114,34 @@ class Mixxx:
             self.values[int(key)] = float(value)
             self.last = time.monotonic()
 
+    def barrier(self) -> None:
+        """Returns once Mixxx has handled everything sent so far and reported what it changed."""
+        self.ping = self.ping % 127 + 1
+        self.sock.sendall(struct.pack(">I", 0x209D7E00 | self.ping))
+        with self.echoed:
+            if not self.echoed.wait_for(lambda: self.echo == self.ping, timeout=10):
+                raise RuntimeError("the probe did not answer")
+
+    def settle(self, wait: float) -> None:
+        if not self.fast or not SHORT < wait < LONG:
+            time.sleep(wait)
+            return
+        self.barrier()
+        time.sleep(SETTLE)
+        self.barrier()
+
     def send(self, status: int, first: int, second: int, pause: float = 0.0) -> None:
         self.sent.add((status, first))
         self.sock.sendall(
             struct.pack(">I", 0x20000000 | status << 16 | first << 8 | second)
         )
-        time.sleep(pause)
+        self.settle(pause)
 
     def press(self, status: int, note: int, wait: float = 0.35) -> None:
+        if self.fast:
+            time.sleep(max(0, self.pressed.get((status, note), 0) - time.monotonic()))
+            due = time.monotonic() + min(0.08 + wait, REPRESS)
+            self.pressed[(status, note)] = due
         self.send(status, note, 0x7F, 0.08)
         self.send(status, note, 0, wait)
 
@@ -97,7 +154,7 @@ class Mixxx:
         """Moves a control in small steps, as a hand would, so soft takeover follows."""
         for step in range(21):
             self.cc14(status, cc, start + (end - start) * step / 20, 0.015)
-        time.sleep(0.35)
+        self.settle(0.35)
 
     def dump(self) -> None:
         self.send(0x9D, 0, 0x7F)
@@ -127,6 +184,8 @@ def section(name: str, function) -> None:
         function()
     except Exception as error:  # one broken area must not hide the rest
         check(name, False, f"stopped: {type(error).__name__} {error}")
+    finally:
+        Front.release()
     print(f"... {name} {time.monotonic() - started:.0f}s", flush=True)
 
 
@@ -177,7 +236,8 @@ def shift(m: Mixxx, deck: Deck = DECKS[0]):
 
 @contextmanager
 def held(m: Mixxx, status: int, note: int, wait: float = 0.4):
-    m.send(status, note, 0x7F, wait)
+    m.send(status, note, 0x7F)
+    time.sleep(wait)  # a hold is a hold: what is checked may be the music moving
     try:
         yield
     finally:
@@ -202,7 +262,7 @@ def forward(m: Mixxx, deck: Deck, distance: float) -> None:
         if position(m, deck) >= target:
             break
         m.press(deck.pad, 0x27, 0.2)
-    time.sleep(0.4)
+    m.settle(0.4)
 
 
 def seek_middle(m: Mixxx, deck: Deck) -> None:

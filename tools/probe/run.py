@@ -11,17 +11,20 @@ check fails the run.
 import argparse
 import importlib
 import json
+import os
 import re
 import sys
 import time
 from pathlib import Path
 
+import audio
 import board_checks as board
 from deck_checks import DECK_CHECKS, keyboard
 from mixxx import (
     CH1,
     CH2,
     DECKS,
+    Front,
     Mixxx,
     check,
     results,
@@ -117,7 +120,11 @@ def main() -> None:
     )
     args = parser.parse_args()
     mapping, only = args.mapping, [n for n in args.only.split(",") if n]
-    m = Mixxx(51000)
+    if recordings := os.environ.get("FLXPAD_REC"):  # one folder per Mixxx instance
+        audio.REC = Path(recordings)
+    if args.audio:
+        os.environ.pop("FLXPAD_FAST", None)  # these time what they play and record
+    m = Mixxx(int(os.environ.get("FLXPAD_BRIDGE_PORT", "51000")))
     time.sleep(1)
     ready = False
     for _ in range(30):  # Mixxx may still be starting, or analysing the tracks
@@ -134,6 +141,7 @@ def main() -> None:
         sys.exit("Load an analysed track on both decks first")
     bring_to_front = board.bring_to_front
     bring_to_front()
+    Front.release()
     clear_cues(m)
     for status in (0xB0, 0xB1):  # silence both decks before anything plays
         m.sweep(status, 0x13, 0.3, 0.0)

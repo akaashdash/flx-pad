@@ -1,9 +1,21 @@
 """Checks for the mixer, the effects, the library and the sampler."""
 
+import os
 import subprocess
 import time
 
-from mixxx import DECKS, Deck, Mixxx, check, held, note, seek_middle, shift, stop
+from mixxx import (
+    DECKS,
+    Deck,
+    Front,
+    Mixxx,
+    check,
+    held,
+    note,
+    seek_middle,
+    shift,
+    stop,
+)
 
 MIXER, MIXER_CC, FX, FX_CC = 0x96, 0xB6, 0x94, 0xB4
 SELECT, SHIFT_SELECT, ON, SHIFT_ON, LEVEL = 0x63, 0x64, 0x47, 0x43, 0x02
@@ -399,13 +411,28 @@ def pad_fx_extended(m: Mixxx, d: Deck) -> None:
 
 
 def bring_to_front() -> None:
-    subprocess.run(
-        ["osascript", "-e", 'tell application "Mixxx" to activate'], capture_output=True
-    )
+    pid = os.environ.get("FLXPAD_MIXXX_PID")
+    Front.take()  # held until the section ends
+    script = 'tell application "Mixxx" to activate'
+    if pid:  # by name, AppleScript cannot tell instances apart, and may start one more
+        script = (
+            'tell application "System Events" to set frontmost of '
+            f"(first process whose unix id is {pid}) to true"
+        )
+    subprocess.run(["osascript", "-e", script], capture_output=True)
     time.sleep(1)
 
 
 def frontmost() -> bool:
+    if pid := os.environ.get("FLXPAD_MIXXX_PID"):
+        bring_to_front()  # another instance may have had its turn since this one started
+        front = subprocess.run(
+            "lsappinfo info -only pid $(lsappinfo front)",
+            shell=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        return front.endswith(f"={pid}")
     name = subprocess.run(
         [
             "osascript",

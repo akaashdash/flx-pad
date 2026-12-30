@@ -6,7 +6,7 @@ import Network
 
 setbuf(stdout, nil)
 let port = UInt16(ProcessInfo.processInfo.environment["FLXPAD_BRIDGE_PORT"] ?? "") ?? 51000
-let name = "FLX-Pad Simulator" as CFString
+let name = (ProcessInfo.processInfo.environment["FLXPAD_BRIDGE_NAME"] ?? "FLX-Pad Simulator") as CFString
 var client = MIDIClientRef(), source = MIDIEndpointRef(), destination = MIDIEndpointRef()
 var app: NWConnection?
 let queue = DispatchQueue(label: "bridge")

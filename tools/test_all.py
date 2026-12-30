@@ -4,20 +4,26 @@
     uv run --no-project tools/test_all.py --app       # also the app's tests, including the live ones
     uv run --no-project tools/test_all.py rekordbox   # only one mapping in Mixxx
 
-For the Mixxx part it closes and reopens Mixxx for each mapping, selects a throwaway TEST copy in
+For the Mixxx part it closes Mixxx and runs the three mappings at the same time, each in a Mixxx of
+its own, with a copy of your settings (inside Mixxx's sandbox container), a bridge and a MIDI port.
+--serial runs them one after another in your own settings instead, and --slow keeps every fixed
+wait. In each pass it selects a throwaway TEST copy in
 mixxx.cfg and loads two tracks, then again with generated test signals, recording Mixxx's main
 mix to hear what each control does. Afterwards it restores Mixxx's settings, removes the test files
-and reopens Mixxx. It plays through the MacBook speakers; some checks are audible. Leave Mixxx in front while it runs:
-it only scrolls its library when focused.
+and reopens Mixxx. It plays through the MacBook speakers; some checks are audible. Leave the Mac
+unlocked and alone while it runs: Mixxx only scrolls its library when its window is in front.
 """
 
 import argparse
+import fcntl
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -60,6 +66,17 @@ DEVICE = "FLX-Pad_Simulator"
 TESTS = {"built-in": "1-built-in", "rekordbox": "2-rekordbox", "extended": "3-extended"}
 STEM_MAPPINGS = ["built-in", "extended"]  # the mappings with stem pads
 
+# Instances run in parallel keep their settings here, where Mixxx's sandbox lets it write.
+LANES = Path.home() / "Library/Containers/org.mixxx.mixxx/Data/flx-pad-test"
+MIXXX = "/Applications/Mixxx.app/Contents/MacOS/Mixxx"
+BRIDGE_BUILD = ROOT / "build" / "bridge"
+FRONT_LOCK = ROOT / "build" / "front.lock"
+STARTED: list[
+    subprocess.Popen
+] = []  # instances and bridges that must not outlive the run
+STOPPING = threading.Event()
+RECORDING_DIR = threading.Lock()
+
 
 def run(*command: str) -> int:
     print("$", " ".join(command), flush=True)
@@ -90,32 +107,34 @@ def quit_mixxx() -> None:
     )
 
 
-def select_mapping(path: str) -> None:
+def select_mapping(path: str, config: Path = CONFIG, device: str = DEVICE) -> None:
     """Points the simulator's controller at a mapping and enables it. Mixxx must be closed."""
-    text = CONFIG.read_text(encoding="utf-8")
+    text = config.read_text(encoding="utf-8")
+    if device != DEVICE:  # an instance of its own must not open anybody else's port
+        text = re.sub(r"(?m)^FLX-Pad_\S+ .*\n", "", text)
     for section, value in (("ControllerPreset", path), ("Controller", "1")):
         if f"[{section}]" not in text:
             text += f"\n[{section}]\n"
         text = (
-            re.sub(rf"(?m)^{DEVICE} .*\n", "", text)
+            re.sub(rf"(?m)^{device} .*\n", "", text)
             if section == "ControllerPreset"
             else text
         )
         text = re.sub(
             rf"(?s)(\[{section}\]\n)(.*?)(?=\n\[|\Z)",
             lambda m: m[1]
-            + re.sub(rf"(?m)^{DEVICE} .*\n?", "", m[2])
-            + f"{DEVICE} {value}\n",
+            + re.sub(rf"(?m)^{device} .*\n?", "", m[2])
+            + f"{device} {value}\n",
             text,
             count=1,
         )
-    CONFIG.write_text(text, encoding="utf-8")
+    config.write_text(text, encoding="utf-8")
 
 
-def bridge_listening() -> bool:
+def bridge_listening(port: int = 51000) -> bool:
     return (
         subprocess.run(
-            ["lsof", "-nP", "-iTCP:51000", "-sTCP:LISTEN"], capture_output=True
+            ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN"], capture_output=True
         ).returncode
         == 0
     )
@@ -213,16 +232,17 @@ def open_mixxx(mapping: str, tracks: list[Path]) -> None:
     )
 
 
-def prepare_settings() -> None:
+def prepare_settings(settings: Path = SETTINGS) -> None:
     """Each pass starts from the user's settings and effects, with Extended's Beat FX presets first
     in the order mappings/README.md asks for, and from empty samplers. Mixxx must be closed."""
-    shutil.copy2(BACKUP / CONFIG.name, CONFIG)
-    shutil.copy2(BACKUP / EFFECTS.name, EFFECTS)
+    effects, samplers = settings / EFFECTS.name, settings / SAMPLERS.name
+    shutil.copy2(BACKUP / CONFIG.name, settings / CONFIG.name)
+    shutil.copy2(BACKUP / EFFECTS.name, effects)
     names = [
         re.search("<Name>([^<]*)</Name>", f.read_text(encoding="utf-8"))[1]
         for f in sorted(CHAINS.glob("*.xml"))
     ]
-    text = EFFECTS.read_text(encoding="utf-8")
+    text = effects.read_text(encoding="utf-8")
     for name in names:
         text = (
             text.replace(f"<ChainPresetName>{name}</ChainPresetName>", "")
@@ -232,15 +252,163 @@ def prepare_settings() -> None:
     first = "".join(f"\n  <ChainPresetName>{name}</ChainPresetName>" for name in names)
     text, count = re.subn("<ChainPresetList>", lambda m: m[0] + first, text, count=1)
     assert count == 1, "effects.xml has no ChainPresetList"
-    EFFECTS.write_text(text, encoding="utf-8")
+    effects.write_text(text, encoding="utf-8")
     empty = "".join(f' <sampler group="[Sampler{n}]"/>\n' for n in range(1, 17))
-    SAMPLERS.write_text(
+    samplers.write_text(
         f"<!DOCTYPE SamplerBank>\n<samplerbank>\n{empty}</samplerbank>\n",
         encoding="utf-8",
     )
 
 
-def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
+def passes(mapping: str, tracks: list[Path]) -> list[tuple[list[Path], list[str]]]:
+    """What each run of Mixxx has on the decks, and what it tells run.py."""
+    found = [(tracks, []), (audio.tracks(), ["--audio"])]
+    if mapping in STEM_MAPPINGS:
+        found.append((sorted((MUSIC / "stems").glob("*.stem.mp4"))[:2], ["--stems"]))
+    return found
+
+
+def label(mapping: str, extra: list[str]) -> str:
+    return (
+        f"{mapping}{' (stems)' if '--stems' in extra else ''}"
+        f"{' (audio)' if '--audio' in extra else ''}"
+    )
+
+
+def stop_process(process: subprocess.Popen) -> None:
+    process.terminate()
+    try:
+        process.wait(30)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def lane(mapping: str, port: int, tracks: list[Path], only: str, failed: list) -> None:
+    """One mapping in its own Mixxx: its own settings, bridge, MIDI port and recordings."""
+    settings, name = LANES / mapping, f"FLX-Pad Test {mapping}"
+    recordings = audio.REC.parent / f"rec-{mapping}"
+    test_copy = f"FLXPad-TEST-{TESTS[mapping]}.midi.xml"
+    env = {
+        **os.environ,
+        "FLXPAD_BRIDGE_PORT": str(port),
+        "FLXPAD_FRONT_LOCK": str(FRONT_LOCK),
+        "FLXPAD_REC": str(recordings),
+    }
+    bridge = subprocess.Popen(
+        [BRIDGE_BUILD],
+        env={**env, "FLXPAD_BRIDGE_NAME": name},
+        stdout=subprocess.DEVNULL,
+    )
+    STARTED.append(bridge)
+    recordings.mkdir(parents=True, exist_ok=True)
+    try:
+        for _ in range(30):
+            if bridge_listening(port) or bridge.poll() is not None:
+                break
+            time.sleep(0.2)
+        if bridge.poll() is not None or not bridge_listening(port):
+            failed.append(f"{mapping}: the MIDI bridge did not start")
+            return
+        todo = passes(mapping, tracks)
+        for index, (loaded, extra) in enumerate(todo):
+            if STOPPING.is_set():
+                return
+            what = label(mapping, extra)
+            print(f"\n=== {what} mapping in Mixxx", flush=True)
+            started = time.monotonic()
+            shutil.rmtree(settings, ignore_errors=True)
+            shutil.copytree(
+                SETTINGS, settings, ignore=shutil.ignore_patterns("mixxx.log*")
+            )
+            (settings / "controllers").mkdir(exist_ok=True)
+            for source in (ROOT / "build" / "probe").iterdir():
+                shutil.copy(source, settings / "controllers" / source.name)
+            prepare_settings(settings)
+            if "--audio" in extra:
+                with RECORDING_DIR:  # configure() reads where to record from here
+                    usual = audio.REC_IN_MIXXX
+                    audio.REC_IN_MIXXX = usual.parent / recordings.name
+                    audio.configure(settings / CONFIG.name, mapping == "extended")
+                    audio.REC_IN_MIXXX = usual
+            select_mapping(
+                str(settings / "controllers" / test_copy),
+                settings / CONFIG.name,
+                name.replace(" ", "_"),
+            )
+            (settings / SOUND.name).write_text(SPEAKERS, encoding="utf-8")
+            with FRONT_LOCK.open("w") as front:  # a starting app takes the front
+                fcntl.flock(front, fcntl.LOCK_EX)
+                mixxx = subprocess.Popen(
+                    [MIXXX, "--settings-path", str(settings), *map(str, loaded)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                STARTED.append(mixxx)
+                time.sleep(8)
+            if only:
+                extra = [*extra, "--only", only]
+            if index + 1 < len(todo):
+                extra = [*extra, "--more"]
+            checks = subprocess.Popen(
+                ["uv", "run", "--no-project", "tools/probe/run.py", mapping, *extra],
+                cwd=ROOT,
+                env={**env, "FLXPAD_MIXXX_PID": str(mixxx.pid)},
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            STARTED.append(checks)
+            for line in checks.stdout:
+                print(f"[{mapping}] {line}", end="", flush=True)
+            if checks.wait():
+                failed.append(what)
+                log = settings / "mixxx.log"
+                if log.exists():
+                    shutil.copy(log, ROOT / "build" / f"mixxx-{mapping}-{index}.log")
+            stop_process(mixxx)
+            print(
+                f"=== {what} took {time.monotonic() - started:.0f}s",
+                flush=True,
+            )
+    except Exception as error:  # the other mappings carry on
+        failed.append(f"{mapping}: {type(error).__name__} {error}")
+    finally:
+        stop_process(bridge)
+        shutil.rmtree(recordings, ignore_errors=True)
+
+
+def parallel(mappings: list[str], tracks: list[Path], only: str) -> list[str]:
+    BRIDGE_BUILD.parent.mkdir(exist_ok=True)
+    if run("swiftc", "-O", "tools/bridge.swift", "-o", str(BRIDGE_BUILD)):
+        return ["MIDI bridge build"]
+    failed: list[str] = []
+    ports = [51001 + list(TESTS).index(mapping) for mapping in mappings]
+    threads = [
+        threading.Thread(
+            target=lane, args=(mapping, port, tracks, only, failed), daemon=True
+        )
+        for mapping, port in zip(mappings, ports)
+    ]
+    try:
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    finally:
+        STOPPING.set()
+        for process in reversed(STARTED):
+            if process.poll() is None:
+                stop_process(process)
+        for thread in threads:
+            thread.join(60)
+        shutil.rmtree(LANES, ignore_errors=True)
+    return failed
+
+
+def mixxx_tests(
+    mappings: list[str], app: bool, only: str = "", serial: bool = False
+) -> list[str]:
     tracks = sorted(MUSIC.glob("*.mp3"))[:2]
     if len(tracks) < 2:
         sys.exit(f"Put two test tracks in {MUSIC}")
@@ -258,17 +426,18 @@ def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
     CONTROLLERS.mkdir(exist_ok=True)
     copied = [CONTROLLERS / f.name for f in (ROOT / "build" / "probe").iterdir()]
     bridge, failed = None, []
+    own = serial or app  # whether your own settings get written to
     try:
-        for source in (ROOT / "build" / "probe").iterdir():
+        for source in (ROOT / "build" / "probe").iterdir() if own else []:
             shutil.copy(source, CONTROLLERS / source.name)
-        stop_apps()  # the checker takes the app's place on the bridge
-        bridge = start_bridge()
-        for mapping in mappings:
-            stems = MUSIC / "stems"
-            passes = [(tracks, []), (audio.tracks(), ["--audio"])]
-            if mapping in STEM_MAPPINGS:
-                passes.append((sorted(stems.glob("*.stem.mp4"))[:2], ["--stems"]))
-            for index, (loaded, extra) in enumerate(passes):
+        if not serial:
+            failed = parallel(mappings, tracks, only)
+        if serial or app:
+            stop_apps()  # the checker takes the app's place on the bridge
+            bridge = start_bridge()
+        for mapping in mappings if serial else []:
+            todo = passes(mapping, tracks)
+            for index, (loaded, extra) in enumerate(todo):
                 print(
                     f"\n=== {mapping} mapping in Mixxx {' '.join(extra)}",
                     flush=True,
@@ -283,20 +452,17 @@ def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
                 )
                 if only:
                     extra = [*extra, "--only", only]
-                if index + 1 < len(passes):
+                if index + 1 < len(todo):
                     extra = [*extra, "--more"]
                 if run(
                     "uv", "run", "--no-project", "tools/probe/run.py", mapping, *extra
                 ):
-                    failed.append(
-                        f"{mapping}{' (stems)' if '--stems' in extra else ''}"
-                        f"{' (audio)' if '--audio' in extra else ''}"
-                    )
+                    failed.append(label(mapping, extra))
         if app:
             failed += live_app_tests(mappings, tracks)
     finally:
         quit_mixxx()
-        for file in SAVED:
+        for file in SAVED if own else []:
             if file == SOUND and "<SoundDevice " not in (BACKUP / file.name).read_text(
                 encoding="utf-8"
             ):
@@ -306,9 +472,9 @@ def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
                 continue
             shutil.copy2(BACKUP / file.name, file)
         # Never leave the controller pointing at a test file that is about to be removed.
-        if "FLXPad-TEST-" in CONFIG.read_text(encoding="utf-8"):
+        if own and "FLXPad-TEST-" in CONFIG.read_text(encoding="utf-8"):
             select_mapping(BUNDLED)
-        for file in copied:
+        for file in copied if own else []:
             file.unlink(missing_ok=True)
         if bridge:
             bridge.terminate()
@@ -331,7 +497,13 @@ def main() -> None:
         "--app", action="store_true", help="also run the app's tests in the simulator"
     )
     parser.add_argument("--only", default="", help="run only these Mixxx sections")
+    parser.add_argument(
+        "--serial", action="store_true", help="one Mixxx, in your own settings"
+    )
+    parser.add_argument("--slow", action="store_true", help="keep every fixed wait")
     args = parser.parse_args()
+    os.environ["FLXPAD_FAST"] = "0" if args.slow else "1"
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("Stopped"))  # still restores
 
     failed = []
     if run(
@@ -340,7 +512,9 @@ def main() -> None:
         failed.append("mapping logic")
     if args.app and app_tests():
         failed.append("app tests")
-    failed += mixxx_tests(args.mappings or list(TESTS), args.app, args.only)
+    failed += mixxx_tests(
+        args.mappings or list(TESTS), args.app, args.only, args.serial
+    )
     print("\nALL TESTS PASSED" if not failed else f"\nFAILED: {', '.join(failed)}")
     sys.exit(1 if failed else 0)
 

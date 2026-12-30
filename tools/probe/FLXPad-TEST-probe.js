@@ -76,6 +76,18 @@ FLXPadProbe.dump = function(_channel, _control, value) {
     FLXPadProbe.report(true);
 };
 
+// Note 0x9D 0x7E: reports what changed, then echoes the velocity. MIDI is handled in order, so the
+// echo tells the test that Mixxx has handled everything sent before it.
+FLXPadProbe.ping = function(_channel, _control, value) {
+    if (value === 0) { return; }
+    FLXPadProbe.report(false);
+    const text = "p=" + value;
+    const bytes = [0xF0, 0x7D];
+    for (let c = 0; c < text.length; c++) { bytes.push(text.charCodeAt(c)); }
+    bytes.push(0xF7);
+    midi.sendSysexMsg(bytes, bytes.length);
+};
+
 FLXPadProbe.init = function() {
     FLXPadProbe.watch = FLXPadProbe.list();
     FLXPadProbe.timer = engine.beginTimer(100, function() { FLXPadProbe.report(false); });
