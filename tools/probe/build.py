@@ -26,6 +26,21 @@ DUMP = """      <control>
       </control>
 """
 
+# Test only: no mapping can eject a deck, and a light driven by "track loaded" only goes off then.
+EJECT = "".join(
+    f"""      <control>
+        <group>[Channel{deck}]</group>
+        <key>eject</key>
+        <status>0x9D</status>
+        <midino>0x0{deck}</midino>
+        <options>
+          <normal />
+        </options>
+      </control>
+"""
+    for deck in (1, 2)
+)
+
 
 def build(source: Path, name: str, short: str) -> None:
     xml = source.read_text(encoding="utf-8")
@@ -37,7 +52,7 @@ def build(source: Path, name: str, short: str) -> None:
     probe = f'  <file functionprefix="FLXPadProbe" filename="{PREFIX}probe.js" />\n    </scriptfiles>'
     assert xml.count("</scriptfiles>") == 1 and xml.count("</controls>") == 1
     xml = xml.replace("</scriptfiles>", probe).replace(
-        "</controls>", DUMP + "    </controls>"
+        "</controls>", DUMP + EJECT + "    </controls>"
     )
     (OUT / f"{PREFIX}{short}.midi.xml").write_text(xml, encoding="utf-8")
 

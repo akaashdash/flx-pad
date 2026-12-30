@@ -43,6 +43,9 @@ SPEAKERS = """<!DOCTYPE SoundManagerConfig>
 </SoundManagerConfig>
 """
 CONTROLLERS = SETTINGS / "controllers"
+EFFECTS = SETTINGS / "effects.xml"
+CHAINS = ROOT / "mappings" / "elhanko" / "chains"
+SAMPLERS = SETTINGS / "samplers.xml"
 BACKUP = ROOT / "build" / "mixxx-backup"
 BUNDLED = (
     "/Applications/Mixxx.app/Contents/Resources/controllers/Pioneer-DDJ-FLX4.midi.xml"
@@ -177,17 +180,21 @@ def app_tests() -> int:
     return xcodebuild()
 
 
-def live_app_tests(tracks: list[Path]) -> int:
-    """The app's own taps against Mixxx's own mapping, through the bridge."""
-    print("\n=== the app against Mixxx", flush=True)
-    stop_apps()
-    open_mixxx(BUNDLED, tracks)
-    result = xcodebuild(
-        "-only-testing:FLXPadUITests/BridgeTests",
-        env=("TEST_RUNNER_FLXPAD_REAL_BRIDGE=1",),
-    )
-    stop_apps()
-    return result
+def live_app_tests(mappings: list[str], tracks: list[Path]) -> list[str]:
+    """The app's own taps against each mapping, through the bridge."""
+    failed = []
+    for mapping in mappings:
+        print(f"\n=== the app against Mixxx: {mapping}", flush=True)
+        stop_apps()
+        quit_mixxx()
+        prepare_settings()
+        test_copy = CONTROLLERS / f"FLXPad-TEST-{TESTS[mapping]}.midi.xml"
+        open_mixxx(BUNDLED if mapping == "built-in" else str(test_copy), tracks)
+        chosen = f"TEST_RUNNER_FLXPAD_REAL_BRIDGE={mapping}"
+        if xcodebuild("-only-testing:FLXPadUITests/BridgeTests", env=(chosen,)):
+            failed.append(f"live app tests ({mapping})")
+        stop_apps()
+    return failed
 
 
 def open_mixxx(mapping: str, tracks: list[Path]) -> None:
@@ -201,12 +208,41 @@ def open_mixxx(mapping: str, tracks: list[Path]) -> None:
     )
 
 
+def prepare_settings() -> None:
+    """Each pass starts from the user's effects with Extended's Beat FX presets first, in the order
+    mappings/README.md asks for, and from empty samplers. Mixxx must be closed."""
+    shutil.copy2(BACKUP / EFFECTS.name, EFFECTS)
+    names = [
+        re.search("<Name>([^<]*)</Name>", f.read_text(encoding="utf-8"))[1]
+        for f in sorted(CHAINS.glob("*.xml"))
+    ]
+    text = EFFECTS.read_text(encoding="utf-8")
+    for name in names:
+        text = (
+            text.replace(f"<ChainPresetName>{name}</ChainPresetName>", "")
+            if name
+            else text
+        )
+    first = "".join(f"\n  <ChainPresetName>{name}</ChainPresetName>" for name in names)
+    text, count = re.subn("<ChainPresetList>", lambda m: m[0] + first, text, count=1)
+    assert count == 1, "effects.xml has no ChainPresetList"
+    EFFECTS.write_text(text, encoding="utf-8")
+    empty = "".join(f' <sampler group="[Sampler{n}]"/>\n' for n in range(1, 17))
+    SAMPLERS.write_text(
+        f"<!DOCTYPE SamplerBank>\n<samplerbank>\n{empty}</samplerbank>\n",
+        encoding="utf-8",
+    )
+
+
 def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
     tracks = sorted(MUSIC.glob("*.mp3"))[:2]
     if len(tracks) < 2:
         sys.exit(f"Put two test tracks in {MUSIC}")
     if run("uv", "run", "--no-project", "tools/probe/build.py"):
         return ["test mapping build"]
+    if run("uv", "run", "--no-project", "tools/probe/make_stems.py"):
+        return ["stem test tracks"]
+    run("sh", "tools/install_mappings.sh", "--chains")
     was_running = mixxx_running()
     quit_mixxx()
     BACKUP.mkdir(parents=True, exist_ok=True)
@@ -231,11 +267,8 @@ def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
                     flush=True,
                 )
                 stop_apps()
-                for file in SAVED[
-                    2:
-                ]:  # each pass starts from the same effects and samplers
-                    quit_mixxx()
-                    shutil.copy2(BACKUP / file.name, file)
+                quit_mixxx()
+                prepare_settings()
                 open_mixxx(
                     str(CONTROLLERS / f"FLXPad-TEST-{TESTS[mapping]}.midi.xml"), loaded
                 )
@@ -249,8 +282,8 @@ def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
                     failed.append(
                         f"{mapping}{' (stems)' if '--stems' in extra else ''}"
                     )
-        if app and live_app_tests(tracks):
-            failed.append("live app tests")
+        if app:
+            failed += live_app_tests(mappings, tracks)
     finally:
         quit_mixxx()
         for file in SAVED:

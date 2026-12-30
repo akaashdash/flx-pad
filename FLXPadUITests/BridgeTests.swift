@@ -3,16 +3,21 @@ import XCTest
 /// End to end through tools/bridge.swift to Mixxx, with a track loaded on deck 1.
 /// Buttons light only when Mixxx says so, which proves the round trip.
 /// The channel fader is pulled down first, so nothing is heard.
+/// FLXPAD_REAL_BRIDGE names the mapping Mixxx is running: "rekordbox", "extended", or anything else
+/// for the built-in one.
 final class BridgeTests: XCTestCase {
     private var app: XCUIApplication!
+    private var profile = "builtIn"
 
     override func setUpWithError() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["FLXPAD_REAL_BRIDGE"] != nil,
                           "needs tools/bridge.swift and Mixxx running")
         continueAfterFailure = true
+        let mapping = ProcessInfo.processInfo.environment["FLXPAD_REAL_BRIDGE"] ?? ""
+        profile = ["rekordbox", "extended"].contains(mapping) ? mapping : "builtIn"
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication()
-        app.launchArguments = ["-profile", "builtIn"]
+        app.launchArguments = ["-profile", profile]
         app.launch()
         let linked = NSPredicate(format: "label CONTAINS 'Simulator bridge'")
         wait(for: [expectation(for: linked, evaluatedWith: app.staticTexts["status"])], timeout: 20)
@@ -32,6 +37,13 @@ final class BridgeTests: XCTestCase {
         guard let app, app.state == .runningForeground else { return }
         if isLit("d1.shift") { control("d1.shift").tap() }
         if isLit("d1.play") { control("d1.play").tap() }
+    }
+
+    /// Through BEAT JUMP, because on ElHanko's mappings HOT CUE pressed again changes the cue bank,
+    /// and Mixxx remembers the mode from one app launch to the next.
+    private func selectHotCue() {
+        control("d1.mode.beatJump").tap()
+        control("d1.mode.hotCue").tap()
     }
 
     private func control(_ id: String) -> XCUIElement {
@@ -70,17 +82,48 @@ final class BridgeTests: XCTestCase {
         expect("d1.sync", lit: false, "after a short press")
     }
 
+    /// The one-beat loop pad. Mixxx's mapping lights the pad while it loops; ElHanko's lights all eight
+    /// pads in this mode and RELOOP shows the loop.
     func testBeatLoopPad() {
         control("d1.shift").tap() // BEAT LOOP is SHIFT + BEAT JUMP
         control("d1.mode.beatJump").tap()
         control("d1.shift").tap()
-        assertToggles("d1.pad3")
+        if profile == "builtIn" {
+            assertToggles("d1.pad3")
+        } else {
+            for pad in 1...8 { expect("d1.pad\(pad)", lit: true, "in BEAT LOOP mode") }
+            expect("d1.reloop", lit: false, "before the loop")
+            control("d1.pad3").tap()
+            expect("d1.reloop", lit: true, "while looping")
+            control("d1.pad3").tap()
+            expect("d1.reloop", lit: false, "after the loop")
+        }
         control("d1.mode.hotCue").tap()
+    }
+
+    /// rekordbox's BEAT SYNC: a short press switches sync on, the next one off.
+    func testSyncToggle() throws {
+        try XCTSkipUnless(profile == "rekordbox", "the other mappings sync once on a short press")
+        assertToggles("d1.sync")
+    }
+
+    /// SMART CFX switches both filters. They start on, but Mixxx only reports changes to a newly
+    /// launched app, so it is pressed until the light shows, and left on.
+    func testSmartCFX() throws {
+        try XCTSkipUnless(profile != "builtIn", "Mixxx's own mapping has no Smart CFX")
+        control("smartCFX").tap()
+        Thread.sleep(forTimeInterval: 1)
+        if !isLit("smartCFX") { control("smartCFX").tap() }
+        expect("smartCFX", lit: true, "once on")
+        control("smartCFX").tap()
+        expect("smartCFX", lit: false, "once off")
+        control("smartCFX").tap()
+        expect("smartCFX", lit: true, "on again")
     }
 
     /// Sets a hot cue on the last free pad, then clears it with SHIFT.
     func testHotCueSetAndClear() throws {
-        control("d1.mode.hotCue").tap()
+        selectHotCue()
         Thread.sleep(forTimeInterval: 0.5)
         let pad = try XCTUnwrap((1...8).reversed().map { "d1.pad\($0)" }.first { !isLit($0) }, "no free pad")
         control(pad).tap()
