@@ -74,3 +74,8 @@ The "Here" entries were checked in Mixxx, except SHIFT + LOAD on deck 2 and in B
 - **Extended and rekordbox-style:** pressing HOT CUE while already in Hot Cue mode switches to another bank of cues.
 - **Extended:** vinyl mode starts off, so touching the platter does not scratch a playing track until
   SHIFT + 4 BEAT/EXIT.
+- **Built-in:** the pad of a hot cue holding a saved loop is dark while that loop runs, and lights
+  again when you leave it.
+- **All three:** if you left a loop that ends ahead of where you are, LOOP IN moves its start and
+  switches it straight back on. Extended and rekordbox-style then show LOOP IN blinking alone, as
+  when adjusting the start, until you press LOOP OUT or leave the loop.

@@ -547,7 +547,9 @@ def scratch(m: Mixxx, mapping: str) -> None:
         take.at(1.0)
         do(lambda: m.send(DECK, TOUCH, 0x7F))
         time.sleep(0.8)
-        moves["still"] = (take.now() - 0.3, take.now(), 0.0)
+        # Ends a little early: the recording's clock is a few tens of ms off ours, and the first
+        # of the turning must not count as sound from a held platter.
+        moves["still"] = (take.now() - 0.4, take.now() - 0.1, 0.0)
         # None of these may land near 440 Hz, or an ignored platter would pass.
         slow, back = (2, -2) if mapping == "built-in" else (3, -4)
         for name, ticks in (("slow", slow), ("fast", 8), ("back", back)):

@@ -159,6 +159,16 @@ def fx_pads(m: Mixxx, mapping: str) -> None:
         other = effects(m, d.other)
         for i, number in enumerate(NUMBERS):
             pad = FIFTH_PAD + i
+            if effects(m, d)[i][1] < 0:
+                # Nothing from the preset list is loaded yet, and stepping through the list
+                # cannot lead back to that: load one, so there is a state to return to.
+                with shift(m, d):
+                    m.press(d.shift_pad, pad)
+                check(
+                    f"SHIFT+pad {number + 4} gives stem {number} a first effect {name}",
+                    effects(m, d)[i][1] >= 0,
+                    effects(m, d),
+                )
             start = effects(m, d)
             was = start[i][0]
             wanted = list(start)

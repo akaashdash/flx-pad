@@ -345,7 +345,9 @@ def fx_level_alternates(m: Mixxx, mapping: str) -> None:
         )
         values = []
         with shift(m, DECKS[1]):
-            for value in (0, 40, 80, 127, 64):
+            # Soft takeover ignores the knob until it crosses the value, so the way back down
+            # from full is what shows the whole range.
+            for value in (0, 40, 80, 127, 0, 64):
                 m.send(FX_CC2, LEVEL, value, 0.3)
                 values.append(m.get(slot, "meta"))
         check(

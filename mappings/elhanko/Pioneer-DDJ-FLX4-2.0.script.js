@@ -1890,11 +1890,12 @@ PioneerDDJFLX4.loopOutPressed = function(_channel, control, value, _status, grou
   // Trigger Mixxx loop-out
   script.triggerControl(group, "loop_out");
 
-  // Clear pending + stop special blink; loopToggle(loop_enabled) will render final state
   PioneerDDJFLX4._loopPendingOut[group] = false;
   PioneerDDJFLX4.loopAdjustIn[channelIdx] = false;
   PioneerDDJFLX4.loopAdjustOut[channelIdx] = false;
-  PioneerDDJFLX4.stopLoopLightsBlink(group);
+  // Redraw here too: in a loop that was already running, loop_enabled does not change, so
+  // loopToggle would not restart the blinking.
+  PioneerDDJFLX4._updateLoopLeds(group, control, (group === "[Channel1]") ? 0x90 : 0x91);
 };
 
 //

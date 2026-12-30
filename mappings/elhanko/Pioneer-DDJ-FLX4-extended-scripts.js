@@ -1204,9 +1204,11 @@ PioneerDDJFLX4._stemMomentaryApply = function(group, stemIdx1, mode /*"solo"|"ho
     }
 };
 
-PioneerDDJFLX4._stemMomentaryRelease = function(group, stemIdx1, mode) {
+PioneerDDJFLX4._stemMomentaryRelease = function(group, stemIdx1) {
     const st = PioneerDDJFLX4._stemMomentary[group];
-    if (!st || !st.active || st.stemIdx1 !== stemIdx1 || st.mode !== mode) {
+    // Whatever the mode: SHIFT changes the channel a pad's release arrives on, and it is still
+    // the same pad being let go.
+    if (!st || !st.active || st.stemIdx1 !== stemIdx1) {
         return;
     }
 
@@ -1280,7 +1282,7 @@ PioneerDDJFLX4.stemFxPadPressed = function(_channel, control, value, _status, gr
         if (value === 0x7F) {
             PioneerDDJFLX4._stemMomentaryApply(group, stemIdx1, "solo");
         } else if (value === 0x00) {
-            PioneerDDJFLX4._stemMomentaryRelease(group, stemIdx1, "solo");
+            PioneerDDJFLX4._stemMomentaryRelease(group, stemIdx1);
         }
         return;
     }
@@ -1303,7 +1305,7 @@ PioneerDDJFLX4.stemFxPadShiftPressed = function(_channel, control, value, _statu
         if (value === 0x7F) {
             PioneerDDJFLX4._stemMomentaryApply(group, stemIdx1, "holdmute");
         } else if (value === 0x00) {
-            PioneerDDJFLX4._stemMomentaryRelease(group, stemIdx1, "holdmute");
+            PioneerDDJFLX4._stemMomentaryRelease(group, stemIdx1);
         }
         return;
     }

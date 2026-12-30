@@ -117,7 +117,7 @@ def transport(m: Mixxx, d: Deck, mapping: str) -> None:
     stop(m)
     loop_off(m, d)
     m.press(d.note, CUE_SHIFTED, 0.6)
-    before_other = sample(m, other, 0.3)
+    before_other = sample(m, other)  # a full blink, so its phase does not matter
 
     m.press(d.note, PLAY, 1.0)
     seen = sample(m, lights)
@@ -127,10 +127,11 @@ def transport(m: Mixxx, d: Deck, mapping: str) -> None:
         seen[play],
     )
     check(f"CUE light is off while playing {name}", seen[cue] == {0}, seen[cue])
+    after_other = sample(m, other)
     check(
         f"the other deck's PLAY and CUE lights do not change {name}",
-        sample(m, other, 0.3) == before_other,
-        before_other,
+        after_other == before_other,
+        (before_other, after_other),
     )
     if built_in:
         check(
@@ -270,6 +271,14 @@ def loop_buttons(m: Mixxx, d: Deck, mapping: str) -> None:
     stop(m)
     loop_off(m, d)
     seek_middle(m, d)
+    # A loop remembered from an earlier check, or with the track, may end ahead of the playhead,
+    # and LOOP IN would then switch it on.
+    m.send(0x9D, 0, 20 + d.n, 0.3)
+    check(
+        f"no loop is remembered before LOOP IN {name}",
+        d.get(m, "loop_end_position") < 0 and d.get(m, "loop_enabled") == 0,
+        (d.get(m, "loop_start_position"), d.get(m, "loop_end_position")),
+    )
     m.press(d.note, PLAY, 0.6)
     other_before = sample(m, other, 0.3)
 
@@ -309,6 +318,9 @@ def loop_buttons(m: Mixxx, d: Deck, mapping: str) -> None:
         )
 
     looping("in a loop")
+    if not built_in:
+        m.press(d.note, LOOP_OUT, 0.8)  # moves the end of the running loop
+        looping("LOOP OUT again in the loop")
 
     for label, button, blink, off in (
         ("IN", SHIFT_IN, ins, outs),
@@ -453,14 +465,25 @@ def hot_cue_pads(m: Mixxx, d: Deck, mapping: str) -> None:
     m.press(d.pad, 0, 0.8)
     pad = [(d.pad, 0), (d.shift_pad, 0)]
     seen = sample(m, pad, 1.6)
-    wanted = {ON} if mapping == "built-in" else {0, ON}
-    what = "stays lit" if mapping == "built-in" else "blinks"
+    # Mixxx's mapping lights a pad only up to hotcue status 1, and a running loop has status 2.
+    wanted = {0} if mapping == "built-in" else {0, ON}
+    what = "is dark while it runs" if mapping == "built-in" else "blinks"
     check(
         f"a hot cue holding a saved loop {what} on both layers {name}",
-        d.get(m, "hotcue_1_type") == 4 and all_are(seen, pad, wanted),
-        (d.get(m, "hotcue_1_type"), seen),
+        d.get(m, "hotcue_1_type") == 4
+        and d.get(m, "hotcue_1_status") == 2
+        and d.get(m, "loop_enabled") == 1
+        and all_are(seen, pad, wanted),
+        (d.get(m, "hotcue_1_type"), d.get(m, "hotcue_1_status"), seen),
     )
     m.press(d.note, EXIT, 0.6)
+    if mapping == "built-in":
+        seen = sample(m, pad)
+        check(
+            f"a saved loop's pad is lit on both layers once the loop is left {name}",
+            d.get(m, "loop_enabled") == 0 and all_are(seen, pad, {ON}),
+            seen,
+        )
     shifted_press(m, d, d.shift_pad, 0, 0.8)
     seen = sample(m, pad)
     check(
@@ -837,9 +860,10 @@ def pad_fx_extended(m: Mixxx, d: Deck, mapping: str) -> None:
             all(seen[i] == {0, ON} for i in (0, 1, 2, 3, 4, 5, 7)) and seen[6] == {0},
             seen,
         )
-        for i in (0, 1, 2, 3, 4, 5):  # slots first: enabling one arms the unit
+        # Slots first: enabling one arms the unit. Pads 5 and 6 route this deck and the other.
+        for i, pad in enumerate((0, 1, 2, 3, 3 + d.n, 6 - d.n)):
             if unit_state(m, number)[i] != initial[i]:
-                m.press(d.pad, base + i, 0.6)
+                m.press(d.pad, base + pad, 0.6)
         check(
             f"unit {number} is left as it was {name}",
             unit_state(m, number) == initial,
@@ -1124,6 +1148,7 @@ WATCH = [
         for n in range(1, 17)
         for what in ("position", "type")
     ],
+    *[[d.group, "hotcue_1_status"] for d in DECKS],
     *[[d.group, f"beatloop_{b}_enabled"] for d in DECKS for b in BEATS],
     *[
         [f"[QuickEffectRack1_[Channel{d.n}_Stem{s}]]", "enabled"]

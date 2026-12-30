@@ -1,5 +1,5 @@
 // Test only: reports Mixxx's settings back over MIDI. The only controls it sets are recording
-// and deck 1's position, both for the sound checks.
+// and deck 1's position, both for the sound checks, and a deck's remembered loop, to forget it.
 var FLXPadProbe = {sent: {}, watch: []};
 
 FLXPadProbe.list = function() {
@@ -55,7 +55,8 @@ FLXPadProbe.report = function(all) {
 };
 
 // Note 0x9D 0x00, by velocity: 127 sends the list of names, then every value. 1 starts or stops
-// recording. 10 to 13 put deck 1 at the start of that quarter of its track.
+// recording. 10 to 13 put deck 1 at the start of that quarter of its track. 21 and 22 forget the
+// loop that deck 1 or 2 remembers (no button can).
 FLXPadProbe.dump = function(_channel, _control, value) {
     if (value === 0) { return; }
     if (value === 1) {
@@ -64,6 +65,12 @@ FLXPadProbe.dump = function(_channel, _control, value) {
     }
     if (value >= 10 && value <= 13) {
         engine.setValue("[Channel1]", "playposition", (value - 10) / 4);
+        return;
+    }
+    if (value === 21 || value === 22) {
+        const deck = "[Channel" + (value - 20) + "]";
+        engine.setValue(deck, "loop_end_position", -1);
+        engine.setValue(deck, "loop_start_position", -1);
         return;
     }
     FLXPadProbe.watch.forEach(function(item, i) {
