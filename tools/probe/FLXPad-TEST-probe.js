@@ -36,7 +36,7 @@ FLXPadProbe.list = function() {
     add("[Sampler5]", ["track_loaded", "play"]);
     add("[Library]", ["focused_widget"]);
     add("[Master]", ["maximize_library"]);
-    return out;
+    return out.concat(FLXPadProbe.extra || []);
 };
 
 // One short SysEx per value: F0 7D "index=value" F7 (7D is the non-commercial ID).

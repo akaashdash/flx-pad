@@ -50,6 +50,7 @@ BUNDLED = (
 MUSIC = Path.home() / "Music" / "flx-pad-test"
 DEVICE = "FLX-Pad_Simulator"
 TESTS = {"built-in": "1-built-in", "rekordbox": "2-rekordbox", "extended": "3-extended"}
+STEM_MAPPINGS = ["built-in", "extended"]  # the mappings with stem pads
 
 
 def run(*command: str) -> int:
@@ -200,7 +201,7 @@ def open_mixxx(mapping: str, tracks: list[Path]) -> None:
     )
 
 
-def mixxx_tests(mappings: list[str], app: bool) -> list[str]:
+def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
     tracks = sorted(MUSIC.glob("*.mp3"))[:2]
     if len(tracks) < 2:
         sys.exit(f"Put two test tracks in {MUSIC}")
@@ -220,13 +221,34 @@ def mixxx_tests(mappings: list[str], app: bool) -> list[str]:
         stop_apps()  # the checker takes the app's place on the bridge
         bridge = start_bridge()
         for mapping in mappings:
-            print(f"\n=== {mapping} mapping in Mixxx", flush=True)
-            stop_apps()
-            open_mixxx(
-                str(CONTROLLERS / f"FLXPad-TEST-{TESTS[mapping]}.midi.xml"), tracks
-            )
-            if run("uv", "run", "--no-project", "tools/probe/run.py", mapping):
-                failed.append(mapping)
+            stems = MUSIC / "stems"
+            passes = [(tracks, [])]
+            if mapping in STEM_MAPPINGS:
+                passes.append((sorted(stems.glob("*.stem.mp4"))[:2], ["--stems"]))
+            for index, (loaded, extra) in enumerate(passes):
+                print(
+                    f"\n=== {mapping} mapping in Mixxx{' with stem tracks' if extra else ''}",
+                    flush=True,
+                )
+                stop_apps()
+                for file in SAVED[
+                    2:
+                ]:  # each pass starts from the same effects and samplers
+                    quit_mixxx()
+                    shutil.copy2(BACKUP / file.name, file)
+                open_mixxx(
+                    str(CONTROLLERS / f"FLXPad-TEST-{TESTS[mapping]}.midi.xml"), loaded
+                )
+                if only:
+                    extra = [*extra, "--only", only]
+                if index + 1 < len(passes):
+                    extra = [*extra, "--more"]
+                if run(
+                    "uv", "run", "--no-project", "tools/probe/run.py", mapping, *extra
+                ):
+                    failed.append(
+                        f"{mapping}{' (stems)' if '--stems' in extra else ''}"
+                    )
         if app and live_app_tests(tracks):
             failed.append("live app tests")
     finally:
@@ -265,6 +287,7 @@ def main() -> None:
     parser.add_argument(
         "--app", action="store_true", help="also run the app's tests in the simulator"
     )
+    parser.add_argument("--only", default="", help="run only these Mixxx sections")
     args = parser.parse_args()
 
     failed = []
@@ -274,7 +297,7 @@ def main() -> None:
         failed.append("mapping logic")
     if args.app and app_tests():
         failed.append("app tests")
-    failed += mixxx_tests(args.mappings or list(TESTS), args.app)
+    failed += mixxx_tests(args.mappings or list(TESTS), args.app, args.only)
     print("\nALL TESTS PASSED" if not failed else f"\nFAILED: {', '.join(failed)}")
     sys.exit(1 if failed else 0)
 

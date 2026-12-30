@@ -262,10 +262,6 @@ def beat_fx_extended(m: Mixxx) -> None:
             f"Beat FX {label} changes the effect's {control}", len(set(seen)) > 1, seen
         )
     m.send(0x94, 0x10, 0, 0.4)
-    note(
-        "Extended Beat FX SELECT and arrows",
-        "not checked: its effect presets are not installed",
-    )
 
 
 # Effect each held rekordbox PAD FX pad should load, and its first parameter.
@@ -399,7 +395,6 @@ def pad_fx_extended(m: Mixxx, d: Deck) -> None:
             after != before,
             (before, after),
         )
-    note(f"Extended PAD FX pads 7 and 8 {name}", "not checked")
     m.press(d.note, 0x1B)
 
 
@@ -508,41 +503,3 @@ def waveform_zoom(m: Mixxx, mapping: str) -> None:
         seen[0] != seen[1] and seen[1] != seen[2],
         seen,
     )
-
-
-def sampler(m: Mixxx, d: Deck, mapping: str) -> None:
-    name = f"(deck {d.n})"
-    group = f"[Sampler{1 + (d.n - 1) * 4}]"
-    if m.get(group, "track_loaded"):
-        note(f"sampler {name}", "its first slot already holds a sample; not tested")
-        return
-    if not frontmost():
-        note(f"sampler {name}", "SKIPPED: needs Mixxx in front to select a track")
-        return
-    stop(m)
-    m.send(MIXER_CC, 0x40, 0x01, 0.3)
-    m.press(d.note, 0x22)
-
-    def shifted_pad() -> None:
-        with shift(m, d):
-            m.press(d.shift_pad, 0x30, 1.0)
-
-    if mapping == "built-in":
-        m.press(d.pad, 0x30, 1.5)
-    else:
-        shifted_pad()
-    check(
-        f"the sampler pad loads the selected track {name}",
-        m.get(group, "track_loaded") == 1,
-    )
-    m.press(d.pad, 0x30, 0.6)
-    check(f"the sampler pad then plays it {name}", m.get(group, "play") == 1)
-    shifted_pad()
-    check(f"SHIFT+sampler pad stops it {name}", m.get(group, "play") == 0)
-    if mapping == "built-in":
-        shifted_pad()
-        check(
-            f"SHIFT+sampler pad again unloads it {name}",
-            m.get(group, "track_loaded") == 0,
-        )
-    m.press(d.note, 0x1B)

@@ -22,6 +22,9 @@ class Mixxx:
         self.values: dict[int, float] = {}
         self.index: dict[tuple[str, str], int] = {}
         self.leds: dict[tuple[int, int], int] = {}
+        self.lit: dict[
+            tuple[int, int], set[int]
+        ] = {}  # every value each light was given
         self.last = time.monotonic()
         self.sent: set[tuple[int, int]] = (
             set()
@@ -41,7 +44,9 @@ class Mixxx:
                 if i + SIZES[kind] > len(words):
                     break
                 if kind == 2:
-                    self.leds[(word >> 16 & 0xFF, word >> 8 & 0x7F)] = word & 0x7F
+                    address = (word >> 16 & 0xFF, word >> 8 & 0x7F)
+                    self.leds[address] = word & 0x7F
+                    self.lit.setdefault(address, set()).add(word & 0x7F)
                 elif kind == 3:
                     second, status, n = words[i + 1], word >> 20 & 0xF, word >> 16 & 0xF
                     chunk = [

@@ -3,6 +3,8 @@
 Run: uv run --no-project tools/probe/build.py
 """
 
+import importlib
+import json
 import re
 import shutil
 from pathlib import Path
@@ -43,7 +45,12 @@ def build(source: Path, name: str, short: str) -> None:
 def main() -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
-    shutil.copy(HERE / f"{PREFIX}probe.js", OUT)
+    watch = []  # each checks_*.py may ask for more of Mixxx's controls to be reported
+    for module in sorted(HERE.glob("checks_*.py")):
+        watch += getattr(importlib.import_module(module.stem), "WATCH", [])
+    probe = (HERE / f"{PREFIX}probe.js").read_text(encoding="utf-8")
+    extra = f"\nFLXPadProbe.extra = {json.dumps(watch)};\n"
+    (OUT / f"{PREFIX}probe.js").write_text(probe + extra, encoding="utf-8")
     dist = ROOT / "mappings" / "dist"
     build(BUNDLED / "Pioneer-DDJ-FLX4.midi.xml", "TEST 1 built-in", "1-built-in")
     build(
