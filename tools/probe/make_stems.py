@@ -113,6 +113,36 @@ def verify(path: Path) -> None:
     print(f"{path}: 5 stereo AAC streams and a stem manifest")
 
 
+# For the stem sound checks: each stem a steady tone of its own, a whole number of Hz so that
+# every second is the same.
+TONES = STEMS / "tones" / "tones.stem.mp4"
+TONE_HZ = (220, 500, 1200, 3000)
+
+
+def make_tones() -> None:
+    TONES.parent.mkdir(exist_ok=True)
+    inputs = []
+    for freq in TONE_HZ:
+        inputs += ["-f", "lavfi", "-i", f"sine=frequency={freq}:sample_rate=44100"]
+    graph = [
+        f"[{i}]volume=1.2,aformat=channel_layouts=stereo,asplit[a{i}][b{i}]"
+        for i in range(4)
+    ]
+    graph.append("[a0][a1][a2][a3]amix=inputs=4:normalize=0[mix]")
+    maps = ["-map", "[mix]"]
+    for i in range(4):
+        maps += ["-map", f"[b{i}]"]
+    subprocess.run(
+        [FFMPEG, "-y", "-v", "error", *inputs]
+        + ["-filter_complex", ";".join(graph), *maps, "-t", "160"]
+        + ["-c:a", "aac", "-b:a", "192k"]
+        + ["-metadata", "title=tones (stems)", "-f", "mp4", str(TONES)],
+        check=True,
+    )
+    add_manifest(TONES)
+    verify(TONES)
+
+
 def main() -> None:
     tracks = sorted(MUSIC.glob("*.mp3"))[:2]  # the same two that tools/test_all.py uses
     if len(tracks) < 2:
@@ -123,6 +153,7 @@ def main() -> None:
         encode(track, target)
         add_manifest(target)
         verify(target)
+    make_tones()
 
 
 if __name__ == "__main__":

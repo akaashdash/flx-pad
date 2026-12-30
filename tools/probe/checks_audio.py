@@ -1,7 +1,8 @@
 """Checks that listen: each records Mixxx's main mix and measures it.
 
-They need the test tracks from audio.py on the decks (test_all.py's audio pass). The headphone
-output is not in the recording, and nothing here says whether something sounds good.
+They need the test tracks from audio.py on the decks: test_all.py runs them once with the test
+card on deck 1 and once, with --deck 2, with it on deck 2. The headphone output is not in the
+recording, and nothing here says whether something sounds good.
 FLXPAD_AUDIO_NEGATE=1 leaves out the control under test, to show that each check can fail.
 """
 
@@ -11,13 +12,17 @@ import statistics
 import time
 
 import audio
-from mixxx import Mixxx, check, note, shift
+from mixxx import Deck, Mixxx, check, note, shift
 
 AUDIO = True  # run.py runs these only with --audio
 WATCH = [["[Recording]", "status"]]
 NEGATE = bool(os.environ.get("FLXPAD_AUDIO_NEGATE"))
-CH1 = "[Channel1]"
-DECK, DECK_CC, PADS, SHIFT_PADS, MIXER_CC, FX = 0x90, 0xB0, 0x97, 0x98, 0xB6, 0x94
+# The deck under test, which holds the test card; the other one holds the clicks.
+D = Deck(int(os.environ.get("FLXPAD_DECK", "1")))
+CH, OTHER = D.group, D.other.group
+DECK, DECK_CC, PADS, SHIFT_PADS = D.note, D.cc, D.pad, D.shift_pad
+OTHER_DECK, OTHER_CC, MIXER_CC, FX = D.other.note, D.other.cc, 0xB6, 0x94
+OWN_SIDE = 0.0 if D.n == 1 else 1.0  # of the crossfader
 PLAY, LOOP, HALVE, EXIT_SHIFT, PHONES_SHIFT, SHIFT_PLAY, TOUCH = (
     0x0B,
     0x4D,
@@ -28,22 +33,10 @@ PLAY, LOOP, HALVE, EXIT_SHIFT, PHONES_SHIFT, SHIFT_PLAY, TOUCH = (
     0x36,
 )
 TEMPO, TRIM, HIGH, MID, LOW, VOLUME = 0x00, 0x04, 0x07, 0x0B, 0x0F, 0x13
-MASTER, FILTER, CROSSFADER = 0x08, 0x17, 0x1F
+MASTER, FILTER, CROSSFADER = 0x08, 0x16 + D.n, 0x1F
 LOOP_IN, LOOP_OUT = 0x10, 0x11
 BUFFER = 1024 / audio.RATE  # Mixxx's buffer with the sound settings test_all.py writes
 ALL = {"built-in", "rekordbox", "extended"}
-# Effects that are plainly audible on the test card with their own knob at 0.8.
-# The others (flat equalisers, balance and the like) change little or nothing there.
-AUDIBLE = {
-    2: "tremolo",
-    3: "reverb",
-    5: "phaser",
-    13: "flanger",
-    14: "filter",
-    15: "echo",
-    16: "distortion",
-    20: "bitcrusher",
-}
 CHANGED, RESTORED = (
     0.12,
     0.1,
@@ -78,8 +71,13 @@ class Desk:
 DESKS: dict[int, Desk] = {}  # positions are remembered from section to section
 
 
+def seek(m: Mixxx, region: int, pause: float = 0.5) -> None:
+    """Puts the deck under test at the start of a region of the test card."""
+    m.send(0x9D, 0, 10 + 4 * (D.n - 1) + region, pause)
+
+
 def neutral(m: Mixxx) -> Desk:
-    """Both decks stopped, deck 1 alone in the mix with everything at its middle."""
+    """Both decks stopped, the deck under test alone in the mix with everything at its middle."""
     for number, status in ((1, 0x90), (2, 0x91)):
         group = f"[Channel{number}]"
         if m.get(group, "play"):
@@ -91,7 +89,7 @@ def neutral(m: Mixxx) -> Desk:
         desk.set(DECK_CC, cc, 0.5)
     desk.set(DECK_CC, TEMPO, 0.5)
     desk.set(DECK_CC, VOLUME, 1.0)
-    desk.set(0xB1, VOLUME, 0.0)
+    desk.set(OTHER_CC, VOLUME, 0.0)
     desk.set(MIXER_CC, CROSSFADER, 0.5)
     desk.set(MIXER_CC, FILTER, 0.5)
     return desk
@@ -106,7 +104,7 @@ def wait_for(m: Mixxx, group: str, control: str, value: float) -> None:
 
 
 class Take:
-    """One recording of deck 1 playing from the start of a region of the test card.
+    """One recording of the deck under test playing from the start of a region of the test card.
 
     Times are in seconds since PLAY was pressed; `cut` returns what was heard then.
     """
@@ -116,7 +114,7 @@ class Take:
 
     def __enter__(self) -> "Take":
         m = self.m
-        m.send(0x9D, 0, 10 + self.region, 0.5)
+        seek(m, self.region)
         self.before = audio.recordings()
         m.send(0x9D, 0, 1)
         wait_for(m, "[Recording]", "status", 2)
@@ -134,7 +132,7 @@ class Take:
 
     def __exit__(self, failed, *_) -> None:
         m = self.m
-        if m.get(CH1, "play"):
+        if m.get(CH, "play"):
             m.press(DECK, PLAY, 0.2)
         time.sleep(0.2)
         if m.get("[Recording]", "status"):
@@ -209,8 +207,8 @@ def levels(m: Mixxx, mapping: str) -> None:
                 to(DECK_CC, TRIM, 0.25),
                 to(DECK_CC, TRIM, 0.75),
                 to(DECK_CC, TRIM, 0.5),
-                to(MIXER_CC, CROSSFADER, 1.0),
-                to(MIXER_CC, CROSSFADER, 0.0),
+                to(MIXER_CC, CROSSFADER, 1.0 - OWN_SIDE),
+                to(MIXER_CC, CROSSFADER, OWN_SIDE),
                 to(MIXER_CC, MASTER, 0.25),
             ],
         )
@@ -234,7 +232,7 @@ def levels(m: Mixxx, mapping: str) -> None:
         got,
     )
     check(
-        "crossfader silences deck 1 on the far side and not on its own",
+        f"crossfader silences deck {D.n} on the far side and not on its own",
         got["crossfader away"] < -70 and abs(got["crossfader own side"] - ref) < 0.5,
         got,
     )
@@ -337,7 +335,7 @@ def tempo(m: Mixxx, mapping: str) -> None:
         time.sleep(0.4)
         start = take.now()
         time.sleep(2.6)
-        got[name] = (m.get(CH1, "bpm") / m.get(CH1, "file_bpm"), start)
+        got[name] = (m.get(CH, "bpm") / m.get(CH, "file_bpm"), start)
 
     keylock = mapping == "extended"  # the only mapping with a key lock control
     with Take(m, audio.TONE) as take:
@@ -347,14 +345,14 @@ def tempo(m: Mixxx, mapping: str) -> None:
         if keylock:
 
             def hold() -> None:
-                with shift(m):
+                with shift(m, D):
                     m.send(DECK, PHONES_SHIFT, 0x7F, 1.2)
                     m.send(DECK, PHONES_SHIFT, 0, 0.2)
 
             do(hold)
             do(lambda: desk.set(DECK_CC, TEMPO, 1.0))
             measure(take, "locked")
-            locked = m.get(CH1, "keylock")
+            locked = m.get(CH, "keylock")
             do(hold)
     desk.set(DECK_CC, TEMPO, 0.5)
     heard = {
@@ -437,17 +435,17 @@ def key_shift(m: Mixxx, mapping: str) -> None:
 def keyboard(m: Mixxx, mapping: str) -> None:
     neutral(m)
     expected = [4, 5, 6, 7, 0, 1, 2, 3]
-    m.send(0x9D, 0, 10 + audio.TONE, 0.5)
+    seek(m, audio.TONE)
     m.press(DECK, 0x1B)
     m.press(PADS, 0x00)  # a hot cue in the tone region for the keyboard to play
     m.press(DECK, 0x69)
-    with shift(m):
+    with shift(m, D):
         m.press(SHIFT_PADS, 0x40)
     with Take(m, audio.TONE) as take:
         time.sleep(0.5)
         times = pad_pitches(m, take, [0x40 + pad for pad in range(8)], held=True)
     m.press(DECK, 0x1B)
-    with shift(m):
+    with shift(m, D):
         m.press(SHIFT_PADS, 0x00, 0.6)
     m.press(DECK, 0x6F)  # KEY SHIFT pad 5 is no shift
     m.press(PADS, 0x74)
@@ -493,7 +491,7 @@ def reverse(m: Mixxx, mapping: str) -> None:
         take.at(4.0)
 
         def held_shift() -> None:
-            with shift(m):
+            with shift(m, D):
                 m.send(DECK, SHIFT_PLAY, 0x7F, 2.5)
                 m.send(DECK, SHIFT_PLAY, 0)
 
@@ -535,7 +533,7 @@ def scratch(m: Mixxx, mapping: str) -> None:
     neutral(m)
 
     def vinyl() -> None:
-        with shift(m):
+        with shift(m, D):
             m.press(DECK, EXIT_SHIFT)
 
     if mapping == "extended":
@@ -588,6 +586,53 @@ def scratch(m: Mixxx, mapping: str) -> None:
     )
 
 
+def scratch_direction(m: Mixxx, mapping: str) -> None:
+    """On the STEPS region, where going forwards climbs the tones and going back descends."""
+    neutral(m)
+
+    def vinyl() -> None:
+        with shift(m, D):
+            m.press(DECK, EXIT_SHIFT)
+
+    if mapping == "extended":
+        vinyl()
+    scale = 1.0 if mapping == "built-in" else 1.8
+    ticks = 6 if mapping == "built-in" else 4
+    turns = {}
+    with Take(m, audio.STEPS) as take:
+        take.at(0.8)
+        do(lambda: m.send(DECK, TOUCH, 0x7F))
+        time.sleep(0.5)
+        for name, way, seconds in (("forwards", 1, 2.4), ("backwards", -1, 1.8)):
+            begin = take.now()
+            rate = turn(m, way * ticks, seconds)
+            turns[name] = (begin + 0.2, take.now() - 0.1, abs(rate) * scale / 400)
+        do(lambda: m.send(DECK, TOUCH, 0))
+        time.sleep(0.5)
+    if mapping == "extended":
+        vinyl()
+    for name, sign in (("forwards", 1), ("backwards", -1)):
+        start, end, speed = turns[name]
+        heard, t = [], start
+        while t + 0.07 <= end:
+            freq = audio.pitch(take.cut(t, t + 0.07), 200, 12000) / speed
+            if freq:
+                tone = min(
+                    range(16),
+                    key=lambda i: abs(audio.semitones(freq, audio.STEP_HZ[i])),
+                )
+                off = abs(audio.semitones(freq, audio.STEP_HZ[tone]))
+                if off < 1 and (not heard or heard[-1] != tone):
+                    heard.append(tone)
+            t += 0.04
+        moves = [(b - a + 8) % 16 - 8 for a, b in zip(heard, heard[1:])]
+        check(
+            f"the platter turned {name} is heard going {name}",
+            len(moves) >= 2 and all(move == sign for move in moves),
+            heard,
+        )
+
+
 def brake(m: Mixxx, mapping: str) -> None:
     """Held briefly, both let the deck carry on; held long, the brake stops it for good.
     Spinback held for much over a second rewinds faster and faster, past the track's start.
@@ -616,8 +661,8 @@ def brake(m: Mixxx, mapping: str) -> None:
         if name == "spinback":
             mid = audio.BAND_HZ[1]
             kilohertz = (take.tone(0.5, 1.4, mid), take.tone(1.6, 2.2, mid))
-        if not m.get(CH1, "play"):
-            m.send(0x9D, 0, 10 + audio.TONE, 0.3)
+        if not m.get(CH, "play"):
+            seek(m, audio.TONE, 0.3)
     m.press(DECK, 0x1B)
     pitches, _, after = seen["brake"]
     check(
@@ -696,8 +741,8 @@ class Looped:
             m.press(DECK, LOOP, 0.1)
             m.press(DECK, HALVE, 0.1)  # 2 beats
         # A loop repeats at Mixxx's beat grid; unlooped, the card repeats at its own beat.
-        looped = m.get(CH1, "loop_enabled")
-        self.period = 2 * (60 / m.get(CH1, "bpm") if looped else audio.BEAT)
+        looped = m.get(CH, "loop_enabled")
+        self.period = 2 * (60 / m.get(CH, "bpm") if looped else audio.BEAT)
         self.prints: dict[int, list] = {}
 
     def mark(self, wait: float) -> int:
@@ -729,151 +774,20 @@ class Looped:
         return max(map(abs, self.take.sound[0]))
 
 
-def pad_effects(m: Mixxx, mapping: str) -> None:
-    neutral(m)
-    pads = [0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x54, 0x55]
-    marks_ = {}
-    with Take(m, audio.BURSTS) as take:
-        loop = Looped(m, take, mapping)
-        dry = loop.mark(0.2)
-        for pad in pads:
-            mode = 0x1E if pad < 0x50 else 0x6B
-            m.press(DECK, mode, 0.1)
-            do(lambda p=pad: m.send(PADS, p, 0x7F))
-            wet = loop.mark(0.3)
-            do(lambda p=pad: m.send(PADS, p, 0))
-            marks_[pad] = (wet, loop.mark(1.5))
-    m.press(DECK, 0x1B)
-    for pad, (wet, after) in marks_.items():
-        changed, left = loop.apart(dry, wet), loop.apart(dry, after)
-        check(
-            f"PAD FX pad {pad:#04x} is audible while held",
-            changed > CHANGED,
-            f"{changed:.2f} dB",
-        )
-        check(
-            f"PAD FX pad {pad:#04x} stops after release",
-            changed > CHANGED and left < RESTORED,
-            f"{changed:.2f} dB held, {left:.2f} dB after",
-        )
-
-
-def pad_toggles(m: Mixxx, mapping: str) -> None:
-    """Extended's PAD FX switch effects in units 1 and 3; audio.configure() loads an echo."""
-    neutral(m)
-    marks_ = {}
-    with Take(m, audio.BURSTS) as take:
-        loop = Looped(m, take, mapping)
-        dry = loop.mark(0.2)
-        for mode, base in ((0x1E, 0x10), (0x6B, 0x50)):
-            m.press(DECK, mode, 0.1)
-            m.press(PADS, base + 4, 0.2)  # route the unit to this deck
-            do(lambda b=base: m.press(PADS, b, 0.2))
-            wet = loop.mark(0.5)
-            do(lambda b=base: m.press(PADS, b, 0.2))
-            off = loop.mark(2.5)
-            m.press(PADS, base + 4, 0.2)
-            marks_[base] = (wet, off)
-    m.press(DECK, 0x1B)
-    for base, (wet, after) in marks_.items():
-        changed, left = loop.apart(dry, wet), loop.apart(dry, after)
-        check(
-            f"PAD FX {base:#04x} pad 1 makes its effect audible",
-            changed > CHANGED,
-            f"{changed:.2f} dB",
-        )
-        check(
-            f"pressing PAD FX {base:#04x} pad 1 again stops it",
-            changed > CHANGED and left < RESTORED,
-            f"{changed:.2f} dB on, {left:.2f} dB after",
-        )
-
-
-def beat_effects(m: Mixxx, mapping: str) -> None:
-    """Every effect SELECT reaches (rekordbox), or one through each mapping's own buttons."""
-    neutral(m)
-    unit = "[EffectRack1_EffectUnit1]"
-    slot = "[EffectRack1_EffectUnit1_Effect1]"
-    m.send(0x94, 0x10, 0x7F, 0.5)  # the CH1 switch
-    if mapping != "extended":
-        if not m.get(unit, "focused_effect"):
-            m.press(FX, 0x4B)
-        number = int(m.get(unit, "focused_effect")) or 1
-        slot = f"[EffectRack1_EffectUnit1_Effect{number}]"
-        for _ in range(30):
-            if m.get(slot, "loaded_effect") == 15:  # echo
-                break
-            m.press(FX, 0x63, 0.45)
-        for value in (127, 100, 100):
-            m.send(0xB4, 0x02, value, 0.2)
-    count = 1
-    if mapping == "rekordbox":
-        count = 24
-        for _ in range(14):  # from echo, 15, round to the first
-            m.press(FX, 0x63, 0.3)
-    heard = {}
-    with Take(m, audio.BURSTS) as take:
-        loop = Looped(m, take, mapping)
-        dry = loop.mark(0.2)
-        for _ in range(count):
-            effect = 0
-            if mapping != "extended":
-                effect = int(m.get(slot, "loaded_effect"))
-                if count > 1 and effect not in AUDIBLE:
-                    m.press(FX, 0x63, 0.45)
-                    continue
-                with shift(m):  # the effect's own knob, swept so soft takeover follows
-                    for value in (0, 25, 50, 75, 100, 127, 100):
-                        m.send(0xB4, 0x02, value, 0.05)
-            do(lambda: m.press(FX, 0x47, 0.1))
-            wet = loop.mark(0.4)
-            do(lambda: m.press(FX, 0x47, 0.1))
-            heard[effect] = (wet, loop.mark(1.8 if count > 1 else 4))  # echo tails
-            if count > 1:
-                m.press(FX, 0x63, 0.45)
-    m.send(0x94, 0x10, 0, 0.3)
-    changes = {
-        effect: (round(loop.apart(dry, wet), 2), round(loop.apart(dry, after), 2))
-        for effect, (wet, after) in heard.items()
-    }
-    if mapping == "rekordbox":
-        check(
-            "SELECT reaches every audible effect",
-            set(AUDIBLE) <= set(changes),
-            sorted(changes),
-        )
-    for effect, (changed, left) in sorted(changes.items()):
-        label = AUDIBLE.get(effect, f"effect {effect}" if effect else "the preset")
-        if mapping != "rekordbox" or effect in AUDIBLE:
-            check(
-                f"Beat FX ON makes {label} audible",
-                changed > CHANGED,
-                f"{changed:.2f} dB",
-            )
-        if mapping != "rekordbox" or effect in AUDIBLE:
-            check(
-                f"Beat FX ON again stops {label}",
-                changed > CHANGED and left < RESTORED,
-                f"{changed:.2f} dB on, {left:.2f} dB after",
-            )
-    note("Beat FX, dB from dry (on, after off)", changes)
-    check("effects do not clip the main mix", loop.peak() < 0.999, loop.peak())
-
-
 # Latency
 
 
 def latency(m: Mixxx, mapping: str) -> None:
     """From sending PLAY to the sound being in Mixxx's mix (not yet at the speaker).
 
-    Deck 2 plays a click every second. Its position reports tie the recording to this
+    The other deck plays a click every second. Its position reports tie the recording to this
     computer's clock: the smallest gap between when a report arrives and the track time it
     names is the offset. A report names the end of the buffer Mixxx has just mixed, so one
     buffer is added back. A press waits for the next buffer, so delays spread over one buffer.
     """
     desk = neutral(m)
-    desk.set(0xB1, VOLUME, 1.0)
-    index = m.index[("[Channel2]", "playposition")]
+    desk.set(OTHER_CC, VOLUME, 1.0)
+    index = m.index[(OTHER, "playposition")]
     offsets, presses = [], []
 
     def watch(seconds: float) -> None:
@@ -884,14 +798,14 @@ def latency(m: Mixxx, mapping: str) -> None:
                 offsets.append(time.monotonic() - last * audio.LENGTH)
             time.sleep(0.0005)
 
-    m.press(0x91, 0x48)  # deck 2 to its start
-    m.send(0x9D, 0, 10 + audio.BANDS, 0.5)
+    m.press(OTHER_DECK, 0x48)  # the clicks to their start
+    seek(m, audio.BANDS)
     before = audio.recordings()
     m.send(0x9D, 0, 1)
     wait_for(m, "[Recording]", "status", 2)
     try:
         time.sleep(0.3)
-        m.press(0x91, PLAY, 0.1)
+        m.press(OTHER_DECK, PLAY, 0.1)
         watch(2.0)
         for _ in range(8):
             presses.append(time.monotonic())
@@ -901,15 +815,13 @@ def latency(m: Mixxx, mapping: str) -> None:
             do(lambda: m.press(DECK, PLAY, 0.05))
             watch(0.63)
     finally:
-        m.press(0x91, PLAY, 0.2)
+        m.press(OTHER_DECK, PLAY, 0.2)
         m.send(0x9D, 0, 1)
         wait_for(m, "[Recording]", "status", 0)
         sound = audio.take(before)[0]
-    desk.set(0xB1, VOLUME, 0.0)
-    first = audio.onsets(sound, 0.05, gap=0.5)[
-        0
-    ]  # deck 2's first click, at track time 0
-    # Deck 1's 80 Hz and 1 kHz outlast any 5 ms click, so ignore the clicks' windows.
+    desk.set(OTHER_CC, VOLUME, 0.0)
+    first = audio.onsets(sound, 0.05, gap=0.5)[0]  # the first click, at track time 0
+    # The tested deck's 80 Hz and 1 kHz outlast any 5 ms click, so ignore the clicks' windows.
     quiet = sound[:]
     for n in range(int(len(sound) / audio.RATE - first) + 1):
         a = int((first + n - 0.003) * audio.RATE)
@@ -947,10 +859,8 @@ SECTIONS = [
     ("audio_loops", ALL, loops),
     ("audio_reverse", ALL, reverse),
     ("audio_scratch", ALL, scratch),
+    ("audio_scratch_direction", ALL, scratch_direction),
     ("audio_brake", {"rekordbox"}, brake),
     ("audio_rolls", {"rekordbox"}, rolls),
-    ("audio_pad_fx", {"rekordbox"}, pad_effects),
-    ("audio_pad_toggles", {"extended"}, pad_toggles),
-    ("audio_beat_fx", ALL, beat_effects),
     ("audio_latency", ALL, latency),
 ]

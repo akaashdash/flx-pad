@@ -8,9 +8,10 @@ For the Mixxx part it closes Mixxx and runs the three mappings at the same time,
 its own, with a copy of your settings (inside Mixxx's sandbox container), a bridge and a MIDI port.
 --serial runs them one after another in your own settings instead, and --slow keeps every fixed
 wait. In each pass it selects a throwaway TEST copy in
-mixxx.cfg and loads two tracks, then again with generated test signals, recording Mixxx's main
-mix to hear what each control does. Afterwards it restores Mixxx's settings, removes the test files
-and reopens Mixxx. It plays through the MacBook speakers; some checks are audible. Leave the Mac
+mixxx.cfg and loads two tracks, then again with generated test signals (the test card on deck 1,
+then on deck 2, then generated stems), recording Mixxx's main mix to hear what each control does.
+Afterwards it restores Mixxx's settings, removes the test files and reopens Mixxx. It plays through
+the MacBook speakers; some checks are audible. Leave the Mac
 unlocked and alone while it runs: Mixxx only scrolls its library when its window is in front.
 """
 
@@ -31,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools" / "probe"))
 
 import audio  # noqa: E402
+import make_stems  # noqa: E402
 
 SETTINGS = (
     Path.home()
@@ -262,9 +264,15 @@ def prepare_settings(settings: Path = SETTINGS) -> None:
 
 def passes(mapping: str, tracks: list[Path]) -> list[tuple[list[Path], list[str]]]:
     """What each run of Mixxx has on the decks, and what it tells run.py."""
-    found = [(tracks, []), (audio.tracks(), ["--audio"])]
+    found = [
+        (tracks, []),
+        (audio.tracks(), ["--audio"]),
+        (audio.tracks()[::-1], ["--audio", "--deck", "2"]),
+    ]
     if mapping in STEM_MAPPINGS:
         found.append((sorted((MUSIC / "stems").glob("*.stem.mp4"))[:2], ["--stems"]))
+        tones = make_stems.TONES
+        found.append(([tones, tones], ["--stems", "--audio"]))
     return found
 
 
@@ -272,6 +280,7 @@ def label(mapping: str, extra: list[str]) -> str:
     return (
         f"{mapping}{' (stems)' if '--stems' in extra else ''}"
         f"{' (audio)' if '--audio' in extra else ''}"
+        f"{' (deck 2)' if '--deck' in extra else ''}"
     )
 
 
@@ -329,7 +338,7 @@ def lane(mapping: str, port: int, tracks: list[Path], only: str, failed: list) -
                 with RECORDING_DIR:  # configure() reads where to record from here
                     usual = audio.REC_IN_MIXXX
                     audio.REC_IN_MIXXX = usual.parent / recordings.name
-                    audio.configure(settings / CONFIG.name, mapping == "extended")
+                    audio.configure(settings / CONFIG.name)
                     audio.REC_IN_MIXXX = usual
             select_mapping(
                 str(settings / "controllers" / test_copy),
@@ -445,8 +454,8 @@ def mixxx_tests(
                 stop_apps()
                 quit_mixxx()
                 prepare_settings()
-                if "--audio" in extra:  # Extended's PAD FX need effects to switch
-                    audio.configure(CONFIG, mapping == "extended")
+                if "--audio" in extra:
+                    audio.configure(CONFIG)
                 open_mixxx(
                     str(CONTROLLERS / f"FLXPad-TEST-{TESTS[mapping]}.midi.xml"), loaded
                 )

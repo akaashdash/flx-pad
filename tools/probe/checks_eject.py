@@ -1,6 +1,5 @@
 """The lights that show a deck has a track: they go off only when it is ejected."""
 
-
 from mixxx import DECKS, Mixxx, check, stop
 
 

@@ -22,7 +22,7 @@ REC = MUSIC / "rec"
 REC_IN_MIXXX = (
     Path.home() / "Library/Containers/org.mixxx.mixxx/Data/Music/flx-pad-test/audio/rec"
 )
-CARD, CLOCK = MUSIC / "testcard-v1.wav", MUSIC / "clock-v1.wav"
+CARD, CLOCK = MUSIC / "testcard-v2.wav", MUSIC / "clock-v1.wav"
 
 # The test card is 120 BPM throughout, in four regions of REGION seconds.
 BEAT, REGION = 0.5, 40
@@ -37,9 +37,10 @@ def tracks() -> list[Path]:
     return [CARD, CLOCK]
 
 
-def _write(path: Path, samples: array) -> None:
-    pcm = array("h", bytes(4 * len(samples)))
-    pcm[0::2] = pcm[1::2] = array("h", (round(32767 * s) for s in samples))
+def _write(path: Path, left: array, right: array | None = None) -> None:
+    pcm = array("h", bytes(4 * len(left)))
+    for side, samples in enumerate((left, left if right is None else right)):
+        pcm[side::2] = array("h", (round(32767 * s) for s in samples))
     with wave.open(str(path), "wb") as out:
         out.setnchannels(2)
         out.setsampwidth(2)
@@ -71,6 +72,16 @@ def make_tracks() -> None:
                 one[i] = 0.03 * (rng.random() * 2 - 1)
         beats = int(REGION / BEAT)
         card[0 : beats * beat] = one * beats
+        # The bursts are different on the right, or what balance, mid/side and the like do
+        # with the difference between the sides could not be heard.
+        other = array("f", bytes(4 * beat))
+        for i in range(beat):
+            if i < 0.12 * RATE:
+                other[i] = 0.2 * (rng.random() * 2 - 1) + 0.15 * math.sin(
+                    2 * math.pi * 2100 * i / RATE
+                )
+            else:
+                other[i] = 0.03 * (rng.random() * 2 - 1)
         region = REGION * RATE
         card[TONE * region : (TONE + 1) * region] = _sine(TONE_HZ, region, 0.25)
         low, mid, high = (_sine(f, RATE, 0.125) for f in BAND_HZ)
@@ -88,7 +99,9 @@ def make_tracks() -> None:
         for n in range(TONE * beats, (BANDS + 1) * beats):
             for i in range(48):
                 card[n * beat + i] += 0.3 * (1 - i / 48) * (1 if i % 8 < 4 else -1)
-        _write(CARD, card)
+        right = array("f", card)
+        right[0 : beats * beat] = other * beats
+        _write(CARD, card, right)
     if not CLOCK.exists():
         clock = array("f", bytes(4 * LENGTH * RATE))
         tick = _sine(6000, 240, 0.5)
@@ -97,26 +110,8 @@ def make_tracks() -> None:
         _write(CLOCK, clock)
 
 
-def load_echo(effects: Path) -> None:
-    """Puts an echo in the first slot of effect units 1 and 3, which start empty."""
-    chain = Path(__file__).parents[2] / "mappings/elhanko/chains/01_ECHO_1_4.xml"
-    echo = next(
-        e
-        for e in re.findall(r"<Effect>.*?</Effect>", chain.read_text(), re.S)
-        if "org.mixxx.effects.echo" in e
-    )
-    head, rack = effects.read_text(encoding="utf-8").split("<Rack>", 1)
-    units = rack.split("<EffectChain>")
-    for unit in (1, 3):
-        units[unit] = units[unit].replace("<Effect/>", echo, 1)
-    text = head + "<Rack>" + "<EffectChain>".join(units)
-    effects.write_text(text, encoding="utf-8")
-
-
-def configure(config: Path, echo: bool = False) -> None:
+def configure(config: Path) -> None:
     """Records WAV into REC, with no ReplayGain to move the levels. Mixxx must be closed."""
-    if echo:
-        load_echo(config.parent / "effects.xml")
     text = config.read_text(encoding="utf-8")
     for section, key, value in (
         ("Recording", "Directory", REC_IN_MIXXX),
@@ -262,6 +257,16 @@ def onsets(sound: array, threshold: float, gap: float = 0.2) -> list[float]:
                 found.append(i / RATE)
             quiet_until = i + int(gap * RATE)
     return found
+
+
+def residual(one: array, other: array) -> float:
+    """How much is left, in dB against `one`, after taking `other` away sample by sample.
+
+    It hears what a fingerprint cannot, such as a change of phase. Silence left over is -120.
+    """
+    count = min(len(one), len(other))
+    left = array("f", (one[i] - other[i] for i in range(count)))
+    return db(rms(left)) - db(rms(one[:count]))
 
 
 def fingerprint(sound: array, hop: float = 0.05) -> list[list[float]]:

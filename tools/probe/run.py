@@ -80,13 +80,13 @@ def checks(m: Mixxx, mapping: str, only: list[str]) -> None:
 def plugins(m: Mixxx, mapping: str, only: list[str], tracks: str) -> None:
     """Sections from checks_*.py: SECTIONS = [(name, mappings, function(m, mapping))].
 
-    STEMS = True or AUDIO = True marks a module that needs those tracks on the decks.
+    STEMS = True or AUDIO = True marks a module that needs those tracks on the decks, and both
+    together one that listens to generated stem tracks.
     """
     for path in sorted(Path(__file__).parent.glob("checks_*.py")):
         module = importlib.import_module(path.stem)
-        needs = "stems" if getattr(module, "STEMS", False) else ""
-        needs = "audio" if getattr(module, "AUDIO", False) else needs
-        if needs != tracks:
+        needs = [k for k in ("stems", "audio") if getattr(module, k.upper(), False)]
+        if "-".join(needs) != tracks:
             continue
         for name, mappings, function in module.SECTIONS:
             if mapping in mappings and (not only or name in only):
@@ -116,6 +116,9 @@ def main() -> None:
         "--audio", action="store_true", help="the decks hold audio.py's test tracks"
     )
     parser.add_argument(
+        "--deck", type=int, default=1, help="with --audio: the deck with the test card"
+    )
+    parser.add_argument(
         "--more", action="store_true", help="another pass follows, so do not gate yet"
     )
     args = parser.parse_args()
@@ -124,6 +127,7 @@ def main() -> None:
         audio.REC = Path(recordings)
     if args.audio:
         os.environ.pop("FLXPAD_FAST", None)  # these time what they play and record
+    os.environ["FLXPAD_DECK"] = str(args.deck)  # checks_audio*.py read it when imported
     m = Mixxx(int(os.environ.get("FLXPAD_BRIDGE_PORT", "51000")))
     time.sleep(1)
     ready = False
@@ -145,7 +149,8 @@ def main() -> None:
     clear_cues(m)
     for status in (0xB0, 0xB1):  # silence both decks before anything plays
         m.sweep(status, 0x13, 0.3, 0.0)
-    tracks = "stems" if args.stems else "audio" if args.audio else ""
+    kinds = [k for k, used in (("stems", args.stems), ("audio", args.audio)) if used]
+    tracks = "-".join(kinds)
     if not tracks:
         checks(m, mapping, only)
     plugins(m, mapping, only, tracks)

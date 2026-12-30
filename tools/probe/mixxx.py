@@ -160,6 +160,15 @@ class Mixxx:
         self.send(0x9D, 0, 0x7F)
         time.sleep(1.5)
 
+    def set(self, group: str, control: str, value: float, pause: float = 0.05) -> None:
+        """Sets a watched control through the probe, to arrange a test: no mapping is involved."""
+        number, raw = self.index[(group, control)], round(value * 1000) + 2**27
+        data = [number >> 7, number & 0x7F]
+        data += [raw >> shift_by & 0x7F for shift_by in (21, 14, 7, 0)]
+        for offset, byte in enumerate(data):
+            self.send(0x9D, 0x70 + offset, byte)
+        self.settle(pause)
+
     def get(self, group: str, control: str) -> float:
         return self.values[self.index[(group, control)]]
 

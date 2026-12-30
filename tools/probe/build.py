@@ -37,6 +37,20 @@ DUMP += """      <control>
       </control>
 """
 
+DUMP += "".join(
+    f"""      <control>
+        <group>[Master]</group>
+        <key>FLXPadProbe.set</key>
+        <status>0x9D</status>
+        <midino>0x{note:02X}</midino>
+        <options>
+          <Script-Binding />
+        </options>
+      </control>
+"""
+    for note in range(0x70, 0x76)
+)
+
 # Test only: no mapping can eject a deck, and a light driven by "track loaded" only goes off then.
 EJECT = "".join(
     f"""      <control>
