@@ -1,4 +1,5 @@
-// Test only: reports Mixxx's settings back over MIDI. Reads, never sets, a control.
+// Test only: reports Mixxx's settings back over MIDI. The only controls it sets are recording
+// and deck 1's position, both for the sound checks.
 var FLXPadProbe = {sent: {}, watch: []};
 
 FLXPadProbe.list = function() {
@@ -53,9 +54,18 @@ FLXPadProbe.report = function(all) {
     });
 };
 
-// Asked for by the test (note 0x9D 0x00): the list of names, then every value.
+// Note 0x9D 0x00, by velocity: 127 sends the list of names, then every value. 1 starts or stops
+// recording. 10 to 13 put deck 1 at the start of that quarter of its track.
 FLXPadProbe.dump = function(_channel, _control, value) {
     if (value === 0) { return; }
+    if (value === 1) {
+        engine.setValue("[Recording]", "toggle_recording", 1);
+        return;
+    }
+    if (value >= 10 && value <= 13) {
+        engine.setValue("[Channel1]", "playposition", (value - 10) / 4);
+        return;
+    }
     FLXPadProbe.watch.forEach(function(item, i) {
         const text = "n" + i + "=" + item[0] + "|" + item[1];
         const bytes = [0xF0, 0x7D];

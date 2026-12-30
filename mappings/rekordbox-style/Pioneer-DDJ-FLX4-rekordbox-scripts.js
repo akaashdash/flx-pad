@@ -16,7 +16,7 @@ FLXPadRekordbox.padFx = {
     0x11: {effect: "echo", params: {1: 0.5, 2: 0.6, 4: 1}},
     0x12: {effect: "echo", params: {1: 1, 2: 0.6, 4: 1}},
     0x13: {effect: "reverb", params: {1: 0.75, 4: 0.8}},
-    0x14: {effect: "flanger", params: {1: 4}},
+    0x14: {effect: "flanger", params: {1: 4, 5: 1}},
     0x15: {effect: "phaser", params: {1: 2, 5: 1}},
     0x16: {effect: "filter", params: {1: 800}},
     0x17: {effect: "bitcrusher", params: {1: 6, 2: 0.3}},

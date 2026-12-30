@@ -5,7 +5,8 @@
     uv run --no-project tools/test_all.py rekordbox   # only one mapping in Mixxx
 
 For the Mixxx part it closes and reopens Mixxx for each mapping, selects a throwaway TEST copy in
-mixxx.cfg and loads two tracks. Afterwards it restores Mixxx's settings, removes the test files
+mixxx.cfg and loads two tracks, then again with generated test signals, recording Mixxx's main
+mix to hear what each control does. Afterwards it restores Mixxx's settings, removes the test files
 and reopens Mixxx. It plays through the MacBook speakers; some checks are audible. Leave Mixxx in front while it runs:
 it only scrolls its library when focused.
 """
@@ -21,6 +22,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools" / "probe"))
+
+import audio  # noqa: E402
+
 SETTINGS = (
     Path.home()
     / "Library/Containers/org.mixxx.mixxx/Data/Library/Application Support/Mixxx"
@@ -209,8 +214,9 @@ def open_mixxx(mapping: str, tracks: list[Path]) -> None:
 
 
 def prepare_settings() -> None:
-    """Each pass starts from the user's effects with Extended's Beat FX presets first, in the order
-    mappings/README.md asks for, and from empty samplers. Mixxx must be closed."""
+    """Each pass starts from the user's settings and effects, with Extended's Beat FX presets first
+    in the order mappings/README.md asks for, and from empty samplers. Mixxx must be closed."""
+    shutil.copy2(BACKUP / CONFIG.name, CONFIG)
     shutil.copy2(BACKUP / EFFECTS.name, EFFECTS)
     names = [
         re.search("<Name>([^<]*)</Name>", f.read_text(encoding="utf-8"))[1]
@@ -243,6 +249,7 @@ def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
     if run("uv", "run", "--no-project", "tools/probe/make_stems.py"):
         return ["stem test tracks"]
     run("sh", "tools/install_mappings.sh", "--chains")
+    audio.make_tracks()
     was_running = mixxx_running()
     quit_mixxx()
     BACKUP.mkdir(parents=True, exist_ok=True)
@@ -258,17 +265,19 @@ def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
         bridge = start_bridge()
         for mapping in mappings:
             stems = MUSIC / "stems"
-            passes = [(tracks, [])]
+            passes = [(tracks, []), (audio.tracks(), ["--audio"])]
             if mapping in STEM_MAPPINGS:
                 passes.append((sorted(stems.glob("*.stem.mp4"))[:2], ["--stems"]))
             for index, (loaded, extra) in enumerate(passes):
                 print(
-                    f"\n=== {mapping} mapping in Mixxx{' with stem tracks' if extra else ''}",
+                    f"\n=== {mapping} mapping in Mixxx {' '.join(extra)}",
                     flush=True,
                 )
                 stop_apps()
                 quit_mixxx()
                 prepare_settings()
+                if "--audio" in extra:  # Extended's PAD FX need effects to switch
+                    audio.configure(CONFIG, mapping == "extended")
                 open_mixxx(
                     str(CONTROLLERS / f"FLXPad-TEST-{TESTS[mapping]}.midi.xml"), loaded
                 )
@@ -281,6 +290,7 @@ def mixxx_tests(mappings: list[str], app: bool, only: str = "") -> list[str]:
                 ):
                     failed.append(
                         f"{mapping}{' (stems)' if '--stems' in extra else ''}"
+                        f"{' (audio)' if '--audio' in extra else ''}"
                     )
         if app:
             failed += live_app_tests(mappings, tracks)

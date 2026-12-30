@@ -74,11 +74,16 @@ def checks(m: Mixxx, mapping: str, only: list[str]) -> None:
     section("library", lambda: board.library(m, mapping))
 
 
-def plugins(m: Mixxx, mapping: str, only: list[str], stems: bool) -> None:
-    """Sections from checks_*.py: SECTIONS = [(name, mappings, function(m, mapping))]."""
+def plugins(m: Mixxx, mapping: str, only: list[str], tracks: str) -> None:
+    """Sections from checks_*.py: SECTIONS = [(name, mappings, function(m, mapping))].
+
+    STEMS = True or AUDIO = True marks a module that needs those tracks on the decks.
+    """
     for path in sorted(Path(__file__).parent.glob("checks_*.py")):
         module = importlib.import_module(path.stem)
-        if bool(getattr(module, "STEMS", False)) != stems:
+        needs = "stems" if getattr(module, "STEMS", False) else ""
+        needs = "audio" if getattr(module, "AUDIO", False) else needs
+        if needs != tracks:
             continue
         for name, mappings, function in module.SECTIONS:
             if mapping in mappings and (not only or name in only):
@@ -105,6 +110,9 @@ def main() -> None:
         "--stems", action="store_true", help="the decks hold stem tracks"
     )
     parser.add_argument(
+        "--audio", action="store_true", help="the decks hold audio.py's test tracks"
+    )
+    parser.add_argument(
         "--more", action="store_true", help="another pass follows, so do not gate yet"
     )
     args = parser.parse_args()
@@ -129,9 +137,10 @@ def main() -> None:
     clear_cues(m)
     for status in (0xB0, 0xB1):  # silence both decks before anything plays
         m.sweep(status, 0x13, 0.3, 0.0)
-    if not args.stems:
+    tracks = "stems" if args.stems else "audio" if args.audio else ""
+    if not tracks:
         checks(m, mapping, only)
-    plugins(m, mapping, only, args.stems)
+    plugins(m, mapping, only, tracks)
     stop(m)
     for status in (0xB0, 0xB1):
         m.sweep(status, 0x13, 0.0, 1.0)

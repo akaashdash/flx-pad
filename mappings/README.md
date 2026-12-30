@@ -51,7 +51,8 @@ uv run --no-project tools/test_all.py         # mapping logic, then all three ma
 uv run --no-project tools/test_all.py --app   # also the app's tests in the simulator
 ```
 
-The Mixxx checks read settings, not sound. They close and reopen Mixxx, and restore its settings.
+Most Mixxx checks read settings; `checks_audio.py` records the main mix and measures it (not the
+headphone output). The checks close and reopen Mixxx, and restore its settings.
 
 ## Shift functions that differ from rekordbox
 
