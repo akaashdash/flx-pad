@@ -864,7 +864,7 @@ def mixxx_tests(
     tracks = sorted(MUSIC.glob("*.mp3"))[:2]
     if len(tracks) < 2:
         sys.exit(f"Put two test tracks in {MUSIC}")
-    if screen_locked():
+    if screen_locked() and not os.environ.get("FLXPAD_LOCKED_OK"):
         return ["Mixxx (the screen is locked: unlock the Mac and run this again)"]
     own = serial or app  # whether your own settings get written to
     lock = take_run_lock(alone=own)
