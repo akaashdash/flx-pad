@@ -206,7 +206,11 @@ def extended_pads(m: Mixxx, mapping: str) -> None:
                 m.set(unit_name(unit), control, 0)
             for number, effect in enumerate(EFFECT_SLOTS, 1):
                 m.set(slot_name(unit, number), "enabled", 0)
+                # Emptied first: what a Beat FX preset left in units 1 and 2 goes with it.
+                m.set(slot_name(unit, number), "loaded_effect", 0)
                 m.set(slot_name(unit, number), "loaded_effect", names.index(effect) + 1)
+                # A freshly loaded echo sends nothing and a bitcrusher crushes nothing.
+                m.set(slot_name(unit, number), "meta", 0.8)
         for unit in (own, other):
             m.set(unit_name(unit), "mix", 1)
         time.sleep(0.3)
@@ -577,19 +581,30 @@ def sampler_sound(m: Mixxx, mapping: str) -> None:
         with shift(m, D):
             do(lambda p=pad: m.press(SHIFT_PADS, 0x30 + p, 0.1))
     time.sleep(0.4)
-    end = time.monotonic() - start
     m.send(0x9D, 0, 1)
-    while m.get("[Recording]", "status") != 0 and time.monotonic() < deadline + end:
+    deadline = time.monotonic() + 3
+    while m.get("[Recording]", "status") != 0 and time.monotonic() < deadline:
         time.sleep(0.01)
     sound = audio.take(before)[0]
     m.press(DECK, 0x1B)
+    # The recording begins a while before the clock here does, so the pads are found by their
+    # sound: each must start as long after the first as it was pressed, and end at its stop.
+    spans: list[list[float]] = []
+    for i in range(len(sound) // 480):
+        at = i * 0.01
+        if audio.db(audio.rms(audio.cut(sound, at, at + 0.01))) > -60:
+            if spans and at - spans[-1][1] < 0.25:
+                spans[-1][1] = at + 0.01
+            else:
+                spans.append([at, at + 0.01])
     for pad, at in enumerate(presses):
-        heard = audio.db(audio.rms(audio.cut(sound, at, at + 0.7)))
-        gone = audio.db(audio.rms(audio.cut(sound, at + 1.0, at + 1.25)))
+        due = spans[0][0] + at - presses[0] if spans else 0.0
+        span = next((s for s in spans if abs(s[0] - due) < 0.25), None)
+        length = round(span[1] - span[0], 2) if span else None
         check(
             f"sampler pad {pad + 1} (deck {D.n}) plays, and SHIFT+pad stops it",
-            heard > -40 and gone < heard - 20,
-            (round(heard, 1), round(gone, 1)),
+            length is not None and 0.3 < length < 1.2,
+            (length, len(spans)),
         )
 
 

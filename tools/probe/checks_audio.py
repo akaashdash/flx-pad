@@ -597,7 +597,7 @@ def scratch_direction(m: Mixxx, mapping: str) -> None:
     if mapping == "extended":
         vinyl()
     scale = 1.0 if mapping == "built-in" else 1.8
-    ticks = 6 if mapping == "built-in" else 4
+    ticks = 8 if mapping == "built-in" else 4
     turns = {}
     with Take(m, audio.STEPS) as take:
         take.at(0.8)
@@ -606,31 +606,49 @@ def scratch_direction(m: Mixxx, mapping: str) -> None:
         for name, way, seconds in (("forwards", 1, 2.4), ("backwards", -1, 1.8)):
             begin = take.now()
             rate = turn(m, way * ticks, seconds)
-            turns[name] = (begin + 0.2, take.now() - 0.1, abs(rate) * scale / 400)
+            turns[name] = (begin + 0.3, take.now() - 0.1, abs(rate) * scale / 400)
         do(lambda: m.send(DECK, TOUCH, 0))
         time.sleep(0.5)
     if mapping == "extended":
         vinyl()
     for name, sign in (("forwards", 1), ("backwards", -1)):
         start, end, speed = turns[name]
-        heard, t = [], start
-        while t + 0.07 <= end:
-            freq = audio.pitch(take.cut(t, t + 0.07), 200, 12000) / speed
-            if freq:
-                tone = min(
-                    range(16),
-                    key=lambda i: abs(audio.semitones(freq, audio.STEP_HZ[i])),
-                )
-                off = abs(audio.semitones(freq, audio.STEP_HZ[tone]))
-                if off < 1 and (not heard or heard[-1] != tone):
-                    heard.append(tone)
-            t += 0.04
-        moves = [(b - a + 8) % 16 - 8 for a, b in zip(heard, heard[1:])]
+        slope, spread = climb(take, start, end, speed)
+        # A tone lasts half a second of the track, so twice the platter's speed pass each second.
+        # A deck that ignored the platter would climb at 2 a second, whichever way it was turned.
+        expected = sign * 2 * speed
         check(
             f"the platter turned {name} is heard going {name}",
-            len(moves) >= 2 and all(move == sign for move in moves),
-            heard,
+            0.75 < slope / expected < 1.25 and spread < 1,
+            f"{slope:.2f} tones/s, expected {expected:.2f}; {spread:.2f} tones off a line",
         )
+
+
+def climb(take: "Take", start: float, end: float, speed: float) -> tuple[float, float]:
+    """How many tones of the STEPS region go by each second, negative when going down, and how
+    far they stray from a steady run."""
+    times, places, t = [], [], start
+    while t + 0.06 <= end:
+        freq = audio.pitch(take.cut(t, t + 0.06), 200, 12000)
+        if freq:
+            place = audio.semitones(freq / speed, audio.STEP_HZ[0]) / 3
+            if places:  # the sixteen tones come round again
+                place = places[-1] + (place - places[-1] + 8) % 16 - 8
+            times.append(t)
+            places.append(place)
+        t += 0.02
+    if len(places) < 10:
+        return 0.0, float("inf")
+    # A scratch wavers from one buffer to the next: take the middle of five.
+    places = [
+        statistics.median(places[max(0, i - 2) : i + 3]) for i in range(len(places))
+    ]
+    mean_t, mean_p = statistics.fmean(times), statistics.fmean(places)
+    slope = sum((t - mean_t) * (p - mean_p) for t, p in zip(times, places)) / sum(
+        (t - mean_t) ** 2 for t in times
+    )
+    off = [p - mean_p - slope * (t - mean_t) for t, p in zip(times, places)]
+    return slope, math.sqrt(statistics.fmean(v * v for v in off))
 
 
 def brake(m: Mixxx, mapping: str) -> None:

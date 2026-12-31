@@ -47,6 +47,7 @@ class Heard:
         m.send(0x9D, 0, 1)
         wait_for(m, "[Recording]", "status", 2)
         self.start = time.monotonic()
+        self.played = time.monotonic() - self.start
         m.press(d.note, PLAY, 0.1)
         return self
 
@@ -62,11 +63,14 @@ class Heard:
         m.send(0x9D, 0, 1)
         wait_for(m, "[Recording]", "status", 0)
         self.sound = audio.take(self.before)[0]
+        # The recording begins a while before the clock here does: line them up at PLAY.
+        first = next((i for i, s in enumerate(self.sound) if abs(s) > 0.003), 0)
+        self.late = first / audio.RATE - self.played
         m.press(self.d.note, 0x20)
         m.press(self.d.note, 0x1B)
 
     def cut(self, second: int):
-        return audio.cut(self.sound, second, second + 1)
+        return audio.cut(self.sound, self.late + second, self.late + second + 1)
 
     def tones(self, second: int) -> list[float]:
         """The level of each stem's tone, in dB."""

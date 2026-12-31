@@ -165,7 +165,9 @@ def take(before: set[Path], timeout: float = 5.0) -> tuple[array, array]:
 
 
 def cut(sound: array, start: float, end: float) -> array:
-    return sound[max(0, int(start * RATE)) : int(end * RATE)]
+    # Rounded: cut short, two stretches a whole number of samples apart can come out one sample
+    # apart, which on noise looks like a different sound.
+    return sound[max(0, round(start * RATE)) : round(end * RATE)]
 
 
 def rms(sound: array) -> float:
