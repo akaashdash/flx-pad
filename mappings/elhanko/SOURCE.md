@@ -6,3 +6,5 @@ Changed here since:
 
 - LOOP OUT redraws the loop lights, which otherwise stopped blinking when pressed in a running loop.
 - Letting go of a momentary stem pad (Extended) unmutes even if SHIFT changed its channel.
+- Starting up touches and lets go of each platter once in Mixxx, which sets a value Mixxx's brake and
+  spinback otherwise read uninitialised (seen in 2.6.1: instant brake, runaway spinback).

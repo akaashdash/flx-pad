@@ -367,6 +367,15 @@ PioneerDDJFLX4.init = function() {
         engine.setValue("[EffectRack1_EffectUnit1]", "focused_effect", 1);
     }
 
+    // Mixxx 2.6 sets the ramp of engine.brake() and engine.spinback() only in scratchEnable() and
+    // reads whatever was in memory before that: a brake pad pressed before the first platter touch
+    // could stop at once, and a spinback could run away and freeze both decks.
+    [1, 2].forEach(function(deck) {
+        engine.scratchEnable(deck, PioneerDDJFLX4.jogPPR, PioneerDDJFLX4.jogRPM, PioneerDDJFLX4.alpha,
+            PioneerDDJFLX4.beta, false);
+        engine.scratchDisable(deck, false);
+    });
+
 // --- Connections (WICHTIG: ChannelN, nicht Main) ---
 engine.makeConnection("[Channel1]", "peak_indicator_left",  function(v){ PioneerDDJFLX4._latchPeak(1, v); });
 engine.makeConnection("[Channel1]", "peak_indicator_right", function(v){ PioneerDDJFLX4._latchPeak(1, v); });

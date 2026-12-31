@@ -9,7 +9,7 @@ const dist = path.join(__dirname, "..", "dist");
 
 // A stand-in for Mixxx: controls are a plain map, one-shot timers run when flushed.
 function load() {
-    const values = new Map(), calls = [], timers = new Map(), lights = new Map();
+    const values = new Map(), calls = [], timers = new Map(), lights = new Map(), scratches = [];
     let nextTimer = 1;
     const get = (g, k) => values.get(`${g} ${k}`) ?? 0;
     const engine = {
@@ -18,11 +18,12 @@ function load() {
         getParameter: get, setParameter: (g, k, v) => engine.setValue(g, k, v),
         beginTimer: (_ms, fn) => { timers.set(nextTimer, fn); return nextTimer++; },
         stopTimer: (id) => timers.delete(id),
-        brake: (deck, on) => calls.push(["brake", deck, on]),
+        brake: (deck, on, ...rest) => calls.push(["brake", deck, on, ...rest]),
         spinback: (deck, on) => calls.push(["spinback", deck, on]),
         makeConnection: () => ({trigger() {}, disconnect() {}}),
-        softTakeover() {}, softTakeoverIgnoreNextValue() {}, softStart() {}, scratchEnable() {},
-        scratchDisable() {}, scratchTick() {}, isScratching: () => false, trigger() {},
+        softTakeover() {}, softTakeoverIgnoreNextValue() {}, softStart() {},
+        scratchEnable: (deck, ...rest) => scratches.push(["enable", deck, ...rest]),
+        scratchDisable: (deck, ramp) => scratches.push(["disable", deck, ramp]), scratchTick() {}, isScratching: () => false, trigger() {},
     };
     const script = {
         deckFromGroup: (g) => Number(g.match(/Channel(\d)/)[1]),
@@ -39,7 +40,7 @@ function load() {
     const run = (code) => vm.runInContext(code, context);
     const flush = () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } };
     const light = (status, note) => lights.get(status << 8 | note) ?? 0;
-    return {run, flush, calls, get, script, light, set: (g, k, v) => values.set(`${g} ${k}`, v)};
+    return {run, flush, calls, get, script, light, scratches, set: (g, k, v) => values.set(`${g} ${k}`, v)};
 }
 
 const pad = (m, note, value, deck = 1) =>
@@ -257,13 +258,34 @@ test("every script function the XML names exists", () => {
 });
 
 test("letting go of brake or spinback leaves no speed behind for the next platter touch", () => {
-    for (const [note, name] of [[0x56, "brake"], [0x57, "spinback"]]) {
+    for (const note of [0x56, 0x57]) {
         const m = load();
         pad(m, note, 127);
         m.set("[Channel1]", "scratch2", -16);
         pad(m, note, 0);
-        assert.ok(m.calls.some(([k, deck, on]) => k === name && deck === 1 && on === false));
+        assert.ok(m.calls.some(([k, deck, on]) => k === "brake" && deck === 1 && on === false));
         assert.equal(m.get("[Channel1]", "scratch2"), 0);
+    }
+});
+
+test("spinback is a brake that starts backwards and slows: Mixxx's own spinback only speeds up", () => {
+    const m = load();
+    pad(m, 0x57, 127);
+    assert.deepEqual(m.calls, [["brake", 1, true, 40, -10]]);
+    assert.ok(!m.calls.some(([k]) => k === "spinback"));
+});
+
+test("a brake or spinback that ran to a standstill plays again on release, if the deck was playing", () => {
+    for (const note of [0x56, 0x57]) {
+        for (const playing of [1, 0]) {
+            const m = load();
+            m.set("[Channel2]", "play", playing);
+            pad(m, note, 127, 2);
+            m.set("[Channel2]", "play", 0);  // Mixxx pauses the deck once it has stopped
+            pad(m, note, 0, 2);
+            assert.equal(m.get("[Channel2]", "play"), playing);
+            assert.equal(m.get("[Channel1]", "play"), 0);
+        }
     }
 });
 
@@ -528,4 +550,15 @@ test("a set hot cue pressed on a paused deck starts playback, and it goes on aft
     m.run(`PioneerDDJFLX4.hotcuePad(0, 0x00, 0, 0x97, "${g}")`);
     assert.equal(m.get(g, "play"), 1);
     assert.equal(m.run(`PioneerDDJFLX4._hotcuePreview["${g}"]`), 0);
+});
+
+test("starting up readies each deck's brake and spinback, which Mixxx leaves unset until a scratch", () => {
+    const m = load();
+    m.run("PioneerDDJFLX4.init()");
+    for (const deck of [1, 2]) {
+        const mine = m.scratches.filter(([, d]) => d === deck);
+        assert.deepEqual(mine.map(([what]) => what), ["enable", "disable"]);
+        assert.equal(mine[0].at(-1), false);  // no ramp: the deck's speed is left alone
+        assert.equal(mine[1][2], false);
+    }
 });

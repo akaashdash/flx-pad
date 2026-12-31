@@ -735,8 +735,8 @@ def climb(take: "Take", start: float, end: float, speed: float) -> tuple[float, 
 
 
 def brake(m: Mixxx, mapping: str) -> None:
-    """Held briefly, both let the deck carry on; held long, the brake stops it for good.
-    Spinback held for much over a second rewinds faster and faster, past the track's start.
+    """Held briefly, both let the deck carry on; held long, both come to a standstill, and
+    letting go plays again.
     """
     neutral(m)
     m.press(DECK, 0x6B)  # PAD FX 2
@@ -745,9 +745,10 @@ def brake(m: Mixxx, mapping: str) -> None:
         ("brake", 0x56, 1.6),
         ("spinback", 0x57, 0.8),
         ("long brake", 0x56, 3.6),
+        ("long spinback", 0x57, 2.5),
     ):
         # Spinback rewinds several seconds, out of the BANDS region into the 440 Hz one.
-        region = audio.BANDS if name == "spinback" else audio.TONE
+        region = audio.BANDS if name.endswith("spinback") else audio.TONE
         with Take(m, region) as take:
             take.at(1.5)
             do(lambda p=pad: m.send(PADS, p, 0x7F))
@@ -758,6 +759,7 @@ def brake(m: Mixxx, mapping: str) -> None:
             [round(take.pitch(1.55 + i * 0.15, 1.7 + i * 0.15)) for i in range(6)],
             round(take.level(hold + 1.1, hold + 1.4), 1),
             round(take.pitch(hold + 2.6, hold + 3.6), 1),
+            round(take.level(hold + 2.6, hold + 3.6), 1),
         )
         if name == "spinback":
             mid = audio.BAND_HZ[1]
@@ -765,7 +767,7 @@ def brake(m: Mixxx, mapping: str) -> None:
         if not m.get(CH, "play"):
             seek(m, audio.TONE, 0.3)
     m.press(DECK, 0x1B)
-    pitches, _, after = seen["brake"]
+    pitches, _, after, _ = seen["brake"]
     check(
         "brake is heard sliding down while held",
         all(pitches) and pitches == sorted(pitches, reverse=True) and pitches[-1] < 400,
@@ -776,7 +778,7 @@ def brake(m: Mixxx, mapping: str) -> None:
         pitches[-1] < 400 and abs(after - audio.TONE_HZ) < 2,
         after,
     )
-    _, _, after = seen["spinback"]
+    _, _, after, _ = seen["spinback"]
     check(
         "spinback is heard: the steady tones break up while held",
         kilohertz[1] < kilohertz[0] - 10,
@@ -787,9 +789,20 @@ def brake(m: Mixxx, mapping: str) -> None:
         kilohertz[1] < kilohertz[0] - 10 and abs(after - audio.TONE_HZ) < 2,
         after,
     )
-    _, stopped, after = seen["long brake"]
+    _, stopped, after, _ = seen["long brake"]
     check("a brake held for 3.6 s ends in silence", stopped < -60, stopped)
-    note("Hz heard after releasing a 3.6 s brake (0 = the deck stays stopped)", after)
+    check(
+        "letting go of a brake that ended in silence plays at normal speed again",
+        stopped < -60 and abs(after - audio.TONE_HZ) < 2,
+        after,
+    )
+    _, stopped, _, level = seen["long spinback"]
+    check("a spinback held for 2.5 s ends in silence", stopped < -60, stopped)
+    check(
+        "letting go of a spinback that ended in silence is heard playing again",
+        stopped < -60 and level > -40,
+        level,
+    )
 
 
 def rolls(m: Mixxx, mapping: str) -> None:

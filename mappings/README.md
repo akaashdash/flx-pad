@@ -145,6 +145,13 @@ rekordbox.
 ## Behaviour worth knowing
 
 - **Built-in:** Beat FX SELECT, ON and SHIFT + LEVEL do nothing until a BEAT arrow has highlighted a slot.
+- **rekordbox-style:** the spinback pad runs back about four seconds of music in just under a second
+  and then stands still. The brake pad takes about three seconds to stop. Both only act while held:
+  letting go plays on, also after a standstill. (Mixxx 2.6.1's own spinback speeds up for as long
+  as it is held, so the mapping does not use it. The four seconds are a choice, not Pioneer's.)
+- **rekordbox-style and Extended:** on starting up, the mapping touches and lets go of each platter
+  once inside Mixxx. Without that, Mixxx 2.6.1's brake reads a value it has not set yet, and a brake
+  pressed before the first scratch could stop at once or freeze both decks.
 - **Extended:** pressing HOT CUE while already in Hot Cue mode switches to another bank of cues.
 - **Extended:** vinyl mode starts off, so touching the platter does not scratch a playing track until
   SHIFT + 4 BEAT/EXIT.

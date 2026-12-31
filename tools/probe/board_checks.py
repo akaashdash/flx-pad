@@ -361,6 +361,36 @@ def pad_fx_rekordbox(m: Mixxx, d: Deck) -> None:
         )
         if not d.get(m, "play"):
             m.press(d.note, 0x0B)
+    # Held on, both come to a standstill: Mixxx pauses the deck there, and letting go plays again.
+    for pad, label in ((0x56, "brake"), (0x57, "spinback")):
+        seek_middle(m, d)
+        if not d.get(m, "play"):
+            m.press(d.note, 0x0B)
+        time.sleep(0.5)
+        start = d.get(m, "playposition") * d.get(m, "duration")
+        m.send(d.pad, pad, 0x7F, 0.3)
+        early = d.get(m, "scratch2")
+        time.sleep(3.7)
+        moved = d.get(m, "playposition") * d.get(m, "duration") - start
+        still = travel(0.5)
+        if label == "spinback":
+            check(
+                f"spinback starts backwards, slower than it began, and runs back 2 to 8 seconds {name}",
+                -10 < early < -1 and -8 < moved < -2,
+                (early, moved),
+            )
+        check(
+            f"{label} held on comes to a standstill {name}",
+            still == 0 and d.get(m, "scratch2") == 0,
+            (still, d.get(m, "scratch2")),
+        )
+        m.send(d.pad, pad, 0, 0.5)
+        after = travel(1.0)
+        check(
+            f"letting go of a {label} that came to a standstill plays again {name}",
+            d.get(m, "play") == 1 and after > normal * 0.6,
+            (d.get(m, "play"), normal, after),
+        )
     stop(m)
     m.press(d.note, 0x1B)
 

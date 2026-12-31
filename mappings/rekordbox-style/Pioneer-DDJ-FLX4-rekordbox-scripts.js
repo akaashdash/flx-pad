@@ -36,6 +36,12 @@ FLXPadRekordbox.units = {"[Channel1]": 2, "[Channel2]": 3};
 // Pads currently held, per deck, newest last.
 FLXPadRekordbox.held = {"[Channel1]": [], "[Channel2]": []};
 FLXPadRekordbox.timers = {};
+// Whether the deck played when its brake or spinback pad went down.
+FLXPadRekordbox.wasPlaying = {};
+// Spinback: the speed it starts at, and how quickly it slows (Mixxx's brake factor). With these it
+// runs back about four seconds of music in just under a second, then stands still.
+FLXPadRekordbox.spinbackRate = -10;
+FLXPadRekordbox.spinbackFactor = 40;
 
 FLXPadRekordbox.unit = function(group) {
     return "[EffectRack1_EffectUnit" + FLXPadRekordbox.units[group] + "]";
@@ -57,10 +63,15 @@ FLXPadRekordbox.start = function(group, pad) {
     const deck = script.deckFromGroup(group);
     if (fx.roll) {
         engine.setValue(group, "beatlooproll_" + fx.roll + "_activate", 1);
-    } else if (fx.brake) {
-        engine.brake(deck, true);
-    } else if (fx.spinback) {
-        engine.spinback(deck, true);
+    } else if (fx.brake || fx.spinback) {
+        FLXPadRekordbox.wasPlaying[group] = engine.getValue(group, "play") > 0;
+        if (fx.brake) {
+            engine.brake(deck, true);
+        } else {
+            // Not engine.spinback(): in Mixxx 2.6 it spins faster and faster for as long as it is
+            // held. A brake that starts backwards is a spinback that slows to a stop.
+            engine.brake(deck, true, FLXPadRekordbox.spinbackFactor, FLXPadRekordbox.spinbackRate);
+        }
     } else {
         const slot = FLXPadRekordbox.slot(group);
         engine.setValue(slot, "loaded_effect", FLXPadRekordbox.effects[fx.effect]);
@@ -89,10 +100,15 @@ FLXPadRekordbox.stop = function(group, pad) {
     if (fx.roll) {
         engine.setValue(group, "beatlooproll_" + fx.roll + "_activate", 0);
     } else if (fx.brake || fx.spinback) {
-        engine[fx.brake ? "brake" : "spinback"](deck, false);
+        engine.brake(deck, false);
         // Mixxx keeps the last speed in scratch2, and the next platter touch can play it for a
         // moment: after a spinback that throws the deck back by seconds.
         engine.setValue(group, "scratch2", 0);
+        // Mixxx pauses the deck once it has come to a stop. The pads only act while held.
+        if (FLXPadRekordbox.wasPlaying[group]) {
+            engine.setValue(group, "play", 1);
+        }
+        FLXPadRekordbox.wasPlaying[group] = false;
     } else {
         FLXPadRekordbox.cancelTimer(group);
         engine.setValue(FLXPadRekordbox.unit(group), "group_" + group + "_enable", 0);
