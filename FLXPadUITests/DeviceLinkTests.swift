@@ -69,21 +69,4 @@ final class DeviceLinkTests: XCTestCase {
         XCTAssertEqual(before, after, "a second PLAY puts it back. status: \(status.label)")
         XCTAssertTrue(before.union(during).contains("lit"), "Mixxx lit the button at some point")
     }
-
-    /// The status line opens iPadOS's Bluetooth MIDI screen; its switch makes the iPad a Bluetooth
-    /// MIDI device a computer can connect to. Leaves it on, for the link to be tried afterwards.
-    func testTheStatusLineOpensBluetoothAndItsSwitchTurnsOn() throws {
-        app.staticTexts["status"].tap()
-        let toggle = app.switches.firstMatch
-        if !toggle.waitForExistence(timeout: 5) {  // the first time iPadOS asks whether the app may use Bluetooth
-            let alerts = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts
-            if alerts.firstMatch.waitForExistence(timeout: 3) { alerts.buttons["Allow"].tap() }
-        }
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "the Advertise MIDI Service switch")
-        print("BLUETOOTH texts: \(app.staticTexts.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }.prefix(12))")
-        if toggle.value as? String != "1" { toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap() }
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertEqual(toggle.value as? String, "1", "advertising")
-        print("BLUETOOTH after: \(app.staticTexts.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }.prefix(12))")
-    }
 }

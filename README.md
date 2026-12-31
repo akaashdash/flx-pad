@@ -31,8 +31,6 @@ On first launch, allow access to the **local network** (otherwise no MIDI gets t
   open **Audio MIDI Setup**, choose **Window → Show Audio Devices** and click **Enable** under the iPad.
   Mixxx then lists the controller as `iPad`; `tools/link_ipad.py` selects a mapping for it and opens Mixxx.
 - **Wi-Fi:** in Audio MIDI Setup, open **Window → Show MIDI Studio → Network**, then connect to the iPad.
-- **Bluetooth:** tap the status line at the top of FLX-Pad and switch on **Advertise MIDI Service**, then in
-  Audio MIDI Setup open **Window → Show MIDI Studio → Bluetooth** and click **Connect** next to the iPad.
 
 ## Mix with Mixxx (free)
 
