@@ -43,6 +43,7 @@ class AppTestCase: XCTestCase {
     }
 
     override func tearDown() {
+        guard app != nil, bridge != nil else { return } // a test that was skipped before the launch
         // Anything a control sent late, after its own check had passed.
         if endsQuiet { XCTAssertEqual(bridge.drain(), [], "sent after the test") }
         // No touch of the test made iPadOS take the app out of full screen (see fillScreen).

@@ -19,7 +19,13 @@
 # First run on a real iPad (iPad Air, iPadOS 26.0.1): 31 December 2026. What differs there:
 # - the app sends to the real MIDI destinations too, so quit Mixxx or expect it to move;
 # - MappingTests is left out, because it reads the mapping files from this Mac's disk;
-# - BridgeTests is left out, because it needs tools/bridge.swift, which is for the simulator;
+# - BridgeTests is left out, because it needs Mixxx: run it over the cable after
+#   tools/link_ipad.py <mapping>, with TEST_RUNNER_FLXPAD_REAL_BRIDGE=<mapping> and
+#   -only-testing:FLXPadUITests/BridgeTests;
+# - the cable itself has tests of its own: tools/test_cable.sh (every message and light, both
+#   ways) and tools/test_cable_mixxx.sh (Mixxx receives every control under each mapping);
+# - one swipe up from the bottom edge rises the Dock over the bottom of the board, and the next
+#   touch there is the Dock's; Guided Access (Settings > Accessibility) stops that;
 # - the first run asks for the Mac's login password several times, once per signed part: answer
 #   Always Allow;
 # - iPadOS's own four and five finger gestures (Settings > Multitasking & Gestures) may take the
