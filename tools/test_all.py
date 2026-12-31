@@ -919,7 +919,9 @@ def mixxx_tests(
         ):
             return ["stem test tracks"]
         if own:
-            run("sh", "tools/install_mappings.sh", "--chains")
+            quit_mixxx()  # the installer refuses while Mixxx is open
+            if run("sh", "tools/install_mappings.sh", "--chains"):
+                return ["mapping install"]
         audio.make_tracks()
         watcher = watch_windows()
         failed = mixxx_runs(mappings, tracks, app, only, serial, copies)

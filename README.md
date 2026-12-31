@@ -1,42 +1,67 @@
 # FLX-Pad
 
-A multitouch DJ controller for iPad that sends **the same MIDI messages as a Pioneer DDJ-FLX4** over Wi-Fi (RTP-MIDI).
-The MIDI table comes from Mixxx's official mapping (`res/controllers/Pioneer-DDJ-FLX4.midi.xml`), so Mixxx's FLX4 mapping works as is, stems included.
+A multitouch DJ controller for iPad that sends **the same MIDI messages as a Pioneer DDJ-FLX4** to a computer,
+over a USB cable or Wi-Fi. Mixxx's own FLX4 mapping works with it as is, stems included, and this project adds
+two more mappings: one that behaves like rekordbox, and ElHanko's extended one.
+
+It is for learning the board without owning one: the layout, the pads (blank, as on the FLX4), the SHIFT
+functions and the lights follow AlphaTheta's documents ([docs/FLX4-REFERENCE.md](docs/FLX4-REFERENCE.md)).
 
 This is a fork of [Mathr81/flx-pad](https://github.com/Mathr81/flx-pad), translated to English and extended.
 
-## Install the app (SideStore)
+## What you need
 
-**Recommended: the source**, which delivers updates directly in SideStore. In SideStore → Sources → **+**, paste:
+- An iPad with iPadOS 16 or later (tested on an iPad Air with iPadOS 26).
+- A Mac with [Mixxx](https://mixxx.org) 2.6 or later, and the iPad's USB cable. (Windows and Linux can
+  be reached over Wi-Fi; that route is not tested here.)
+- A free Apple ID. No paid developer account.
 
-```
-https://github.com/akaashdash/flx-pad/releases/latest/download/source.json
-```
+## Set it up
 
-Otherwise, download `FLXPad.ipa` from the latest [release](https://github.com/akaashdash/flx-pad/releases/latest) and open it with SideStore.
+1. **Put the app on the iPad**: [docs/INSTALL.md](docs/INSTALL.md) has every way, free ones first
+   (SideStore, or Xcode on your own Mac).
+2. **Put the mappings into Mixxx.** Quit Mixxx, then from a clone of this repository, or from
+   `FLXPad-mappings.zip` of the latest [release](https://github.com/akaashdash/flx-pad/releases/latest), unpacked:
 
-Each push to `main` publishes a `v0.1.<n>` release with the IPA and `source.json`.
+   ```sh
+   sh tools/install_mappings.sh
+   ```
 
-On first launch, allow access to the **local network** (otherwise no MIDI gets through).
+3. **Connect the iPad** by cable and open FLX-Pad on it. On the Mac open **Audio MIDI Setup**, choose
+   **Window → Show Audio Devices** and click **Enable** under the iPad. If Mixxx does not list the iPad
+   after it was unplugged, click Enable again.
+4. **Open Mixxx**: Preferences → Controllers → **iPad** → tick **Enabled** and choose a mapping:
+   **Pioneer DDJ-FLX4** (Mixxx's own), **FLX-Pad rekordbox-style** or **FLX-Pad Extended**. Set the switch at
+   the top of the app to the same one. Preferences → Sound Hardware: choose your audio output.
+   The dot at the top of the app turns green once Mixxx answers.
 
-## Connect the iPad to a Windows PC
+With the repository cloned, `uv run --no-project tools/link_ipad.py rekordbox` does step 4 and opens Mixxx
+with two tracks loaded.
 
-1. Install **rtpMIDI** (Tobias Erichsen, free) on the PC. The iPad and the PC must be on the same Wi-Fi (preferably 5 GHz).
-2. In rtpMIDI: "My Sessions" → **+** → tick the session (its name is the MIDI port name that software sees, e.g. `FLX-Pad`).
-3. Start FLX-Pad: the iPad appears under "Directory" → select it → **Connect**. The dot at the top of the app turns green.
+### Settings on the iPad worth changing
 
-## Connect the iPad to a Mac
+- **Settings → Multitasking & Gestures → Four & Five Finger Gestures: off.** Otherwise iPadOS takes four
+  fingers moving together (four faders, say) as its own gesture and the app shrinks away.
+- **Guided Access** (Settings → Accessibility) keeps the Dock from rising over the board when a hand
+  slips in from the bottom edge.
+- On first launch the app asks for the **local network**: allow it (Wi-Fi MIDI needs it).
 
-- **USB cable (preferred, tested on an iPad Air with iPadOS 26):** plug in the iPad, open FLX-Pad on it, then on the Mac
-  open **Audio MIDI Setup**, choose **Window → Show Audio Devices** and click **Enable** under the iPad.
-  Mixxx then lists the controller as `iPad`; `tools/link_ipad.py` selects a mapping for it and opens Mixxx.
-- **Wi-Fi:** in Audio MIDI Setup, open **Window → Show MIDI Studio → Network**, then connect to the iPad.
+### Other links
 
-## Mix with Mixxx (free)
+- **Wi-Fi to a Mac:** in Audio MIDI Setup, open **Window → Show MIDI Studio → Network**, then connect to the iPad.
+- **Wi-Fi to a Windows PC:** install **rtpMIDI** (Tobias Erichsen, free). In rtpMIDI: "My Sessions" → **+** →
+  tick the session; start FLX-Pad; the iPad appears under "Directory" → select it → **Connect**.
+  The iPad and the PC must be on the same Wi-Fi (preferably 5 GHz).
 
-1. Mixxx **2.6** or later (stems), otherwise 2.4+ for everything else.
-2. Preferences → Controllers → the iPad's MIDI port → **Enable** → mapping **Pioneer DDJ-FLX4**.
-3. Preferences → Sound Hardware: choose your audio output.
+## The three mappings
+
+| Switch in the app | Mapping in Mixxx | What it is |
+| --- | --- | --- |
+| Built-in | Pioneer DDJ-FLX4 | ships with Mixxx |
+| rekordbox | FLX-Pad rekordbox-style | the pads, SHIFT functions and lights behave as rekordbox does with the board |
+| Extended | FLX-Pad Extended | [ElHanko's](mappings/elhanko/SOURCE.md) mapping, with more effects and stem controls |
+
+[mappings/README.md](mappings/README.md) describes each control of each.
 
 ## Stems
 
@@ -56,13 +81,12 @@ On the **Core** plan or higher: Preferences → Controller → MIDI → choose t
 | Jog, edge | turn = pitch bend |
 | Knobs / faders | drag (relative); **double-tap = centre** (EQ, TEMPO, crossfader…) |
 | BROWSE | drag up/down = scroll, tap = PUSH; SHIFT = waveform zoom |
-| Pad modes | bottom row = SHIFT + top row on the real FLX4; each pad shows its function |
+| Pad modes | four buttons, as on the FLX4; hold that deck's SHIFT for the mode printed underneath |
 | BEAT SYNC | long press = sync lock (Mixxx) |
 
 ## Limitations
 
 - PAD FX, SMART CFX and the MASTER and PHONES knobs do nothing in mappings that ignore them (shown dimmed).
-- In BEAT JUMP, SHIFT + pads 7/8 changes the jump sizes: the pad labels do not follow.
 - No separate headphone preview without a 4-output USB sound card (the FLX4 has its own).
 - Fader positions are sent when Mixxx asks for them at startup, otherwise on first movement.
 
@@ -84,38 +108,21 @@ describe these lights, so this has not been checked against the hardware.)
 | STEMS | 1-4 mute a stem, 5-8 effect on that stem |
 | KEY SHIFT | 0, +1, +2, +3, -3, -2, -1, 0 semitones |
 
-## Simulator with Mixxx
-
-The iOS Simulator cannot see the Mac's MIDI ports, so a small bridge relays MIDI for it:
-
-```sh
-swift tools/bridge.swift   # start this first, then Mixxx
-```
-
-In Mixxx, enable the **FLX-Pad Simulator** controller and choose the **Pioneer DDJ-FLX4** mapping.
-In the simulator, SHIFT stays on until tapped again, because a mouse cannot hold two buttons.
-
-## Tests
-
-```sh
-xcodegen generate
-xcodebuild test -project FLXPad.xcodeproj -scheme FLXPad \
-  -destination 'platform=iOS Simulator,name=iPad (A16)' -parallel-testing-enabled NO
-```
-
-The UI tests tap and drag most controls and compare the MIDI bytes with Mixxx's FLX4 mapping.
-They do not need Mixxx or the bridge.
-
-`BridgeTests` is an end-to-end check, skipped by default. With `swift tools/bridge.swift` and Mixxx
-running, and a track loaded on deck 1, run it with:
-
-```sh
-TEST_RUNNER_FLXPAD_REAL_BRIDGE=1 xcodebuild test -project FLXPad.xcodeproj -scheme FLXPad \
-  -destination 'platform=iOS Simulator,name=iPad (A16)' -only-testing:FLXPadUITests/BridgeTests
-```
-
-## Local build (macOS)
+## Development
 
 ```sh
 brew install xcodegen && xcodegen generate && open FLXPad.xcodeproj
 ```
+
+- [docs/TESTING.md](docs/TESTING.md): the tests, from mapping logic to a real iPad on the cable, and what
+  was measured there.
+- [docs/FLX4-REFERENCE.md](docs/FLX4-REFERENCE.md): the board's controls and MIDI, from AlphaTheta's documents.
+- `tools/`: the test runners, the mapping builder and installer, the simulator bridge.
+
+Each push to `main` publishes a `v0.1.<n>` release with the app (`FLXPad.ipa`, unsigned), the SideStore
+source (`source.json`) and the mappings (`FLXPad-mappings.zip`).
+
+## Licence
+
+The original project carries no licence, so neither does this fork's app code: ask before reusing it
+elsewhere. ElHanko's mapping in `mappings/elhanko` has [its own](mappings/elhanko/LICENSE).

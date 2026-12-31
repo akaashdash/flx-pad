@@ -23,10 +23,19 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
-      - name: Test
+      - name: Test the mappings
+        run: |
+          node --test mappings/tests/
+          python3 tools/build_mappings.py
+          git diff --exit-code mappings/dist   # dist is what users install: it must be built from the sources
+
+      # The app's logic. The touch tests (FLXPadUITests) and the tests against Mixxx need a screen,
+      # Mixxx or a real iPad: tools/test_all.py and tools/test_on_ipad.sh run them (docs/TESTING.md).
+      - name: Test the app
         run: |
           UDID=$(xcrun simctl list devices available | grep -m1 iPad | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
-          xcodebuild test -quiet -project FLXPad.xcodeproj -scheme FLXPad -destination "id=$UDID"
+          xcodebuild test -quiet -project FLXPad.xcodeproj -scheme FLXPad -destination "id=$UDID" \
+            -only-testing:FLXPadTests -skip-testing:FLXPadTests/MappingTests
 
       - name: Build unsigned IPA (SideStore signs it on the iPad)
         run: |
@@ -38,10 +47,15 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/FLXPad.app Payload/
           zip -qry FLXPad.ipa Payload
 
+      - name: Pack the Mixxx mappings
+        run: zip -qr FLXPad-mappings.zip mappings/dist mappings/elhanko/chains mappings/elhanko/LICENSE mappings/README.md tools/install_mappings.sh
+
       - uses: actions/upload-artifact@v4
         with:
-          name: FLXPad-ipa
-          path: FLXPad.ipa
+          name: FLXPad
+          path: |
+            FLXPad.ipa
+            FLXPad-mappings.zip
 
       - name: Publish release and AltStore source
         if: github.event_name != 'pull_request'
@@ -58,5 +72,5 @@ jobs:
             --arg url "https://github.com/$REPO/releases/download/v$VERSION/FLXPad.ipa" \
             --arg icon "https://raw.githubusercontent.com/$REPO/main/FLXPad/Assets.xcassets/AppIcon.appiconset/icon.png" \
             > source.json
-          gh release create "v$VERSION" FLXPad.ipa source.json --latest \
+          gh release create "v$VERSION" FLXPad.ipa FLXPad-mappings.zip source.json --latest \
             --title "FLX-Pad $VERSION" --notes "Build $VERSION ($GITHUB_SHA)"
