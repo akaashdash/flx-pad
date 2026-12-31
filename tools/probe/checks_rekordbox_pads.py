@@ -372,68 +372,24 @@ def mode_buttons_deck(m: Mixxx, d: Deck) -> None:
         abs(position(m, d) - first) < 0.003,
         (first, position(m, d)),
     )
-    hot_cue_banks(m, d, first)
+    hot_cue_one_bank(m, d, first)
 
 
-def hot_cue_banks(m: Mixxx, d: Deck, first: float) -> None:
-    """Pressing HOT CUE again in HOT CUE mode moves to the next of four banks of eight cues."""
+def hot_cue_one_bank(m: Mixxx, d: Deck, first: float) -> None:
+    """The board has eight hot cues and no banks: HOT CUE pressed again changes nothing."""
     name = f"(deck {d.n})"
-    bank = 0
-
-    def next_bank() -> None:
-        nonlocal bank
-        m.press(d.note, HOT_CUE, 0.8)  # the pads flash for a moment
-        bank = (bank + 1) % 4
-
-    try:
-        for number in (9, 17, 25):
-            jump_on(m, d)
-            next_bank()
-            empty = m.led(d.pad, 0)
-            m.press(d.pad, 0, 0.5)
-            here = position(m, d)
-            check(
-                f"HOT CUE again moves to the bank where pad 1 is cue {number} {name}",
-                empty == 0
-                and m.led(d.pad, 0) > 0
-                and abs(cue(m, d, number) - here) < 0.003
-                and cue(m, d, 1) == first,
-                (empty, cue(m, d, number), here, cue(m, d, 1)),
-            )
-            if number == 9:
-                place = cue(m, d, 9)
-                jump_on(m, d)
-                press_mode(m, d, KEYBOARD)
-                shift_pad(m, d, KEYBOARD_PAD)
-                with held(m, d.pad, KEYBOARD_PAD + 4, 0.4):
-                    during = position(m, d)
-                check(
-                    f"KEYBOARD chooses from the current hot cue bank {name}",
-                    place < during < place + 0.005,
-                    (place, during),
-                )
-                press_mode(m, d, HOT_CUE)
-        next_bank()
-        lit = m.led(d.pad, 0)
-        m.press(d.pad, 0, 0.6)
-        check(
-            f"the fourth HOT CUE press comes back to the first bank {name}",
-            lit > 0 and abs(position(m, d) - first) < 0.003,
-            (lit, first, position(m, d)),
-        )
-        for number in (9, 17, 25):
-            next_bank()
-            shift_pad(m, d, 0, 0.6)
-            check(
-                f"SHIFT+pad 1 deletes cue {number} of its bank only {name}",
-                cue(m, d, number) < 0 and cue(m, d, 1) == first,
-                (cue(m, d, number), cue(m, d, 1)),
-            )
-    finally:
-        mode(m, d)
-        while bank:  # leave the first bank, with every bank empty
-            shift_pad(m, d, 0)
-            next_bank()
+    for _ in range(2):
+        m.press(d.note, HOT_CUE, 0.8)
+    lit = m.led(d.pad, 0)
+    jump_on(m, d)
+    m.press(d.pad, 0, 0.6)
+    check(
+        f"HOT CUE pressed again leaves pad 1 on cue 1 {name}",
+        lit > 0
+        and abs(position(m, d) - first) < 0.003
+        and all(cue(m, d, number) < 0 for number in (9, 17, 25)),
+        (lit, first, position(m, d), [cue(m, d, n) for n in (9, 17, 25)]),
+    )
 
 
 # SHIFT + PAD FX

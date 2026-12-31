@@ -32,6 +32,47 @@ def control(
 """
 
 
+def rebind(
+    xml: str, status: int, note: int, key: str, option: str, description: str
+) -> str:
+    """Gives the one input bound to (status, note) another target."""
+    pattern = (
+        r"(<control>\s*<description>)[^<]*((?:(?!</control>).)*?<key>)[^<]*(</key>\s*"
+        rf"<status>0x{status:02X}</status>\s*<midino>0x{note:02X}</midino>\s*"
+        r"<options>\s*<)[^>]*?( />\s*</options>\s*</control>)"
+    )
+    inputs, end, rest = xml.partition("</controls>")
+    inputs, count = re.subn(
+        pattern,
+        rf"\g<1>{description}\g<2>{key}\g<3>{option}\g<4>",
+        inputs,
+        flags=re.S,
+    )
+    assert count == 1, (status, note, count)
+    return inputs + end + rest
+
+
+def rekordbox_rebinds(xml: str) -> str:
+    """Inputs of ElHanko's Basic that rekordbox does differently (docs/FLX4-REFERENCE.md)."""
+    for deck in (0, 1):
+        name = f"(DECK{deck + 1})"
+        # SHIFT + PLAY is Play/Pause too (rekordbox hardware diagram p.2).
+        xml = rebind(
+            xml,
+            0x90 + deck,
+            0x0E,
+            "PioneerDDJFLX4.playPressed",
+            "Script-Binding",
+            f"PLAY/PAUSE +SHIFT {name} - press - Play/Pause",
+        )
+        # BEAT JUMP pads 7 and 8 jump 8 beats (FLX4 manual p.60).
+        for pad, way in ((7, "backward"), (8, "forward")):
+            key = f"beatjump_8_{way}"
+            description = f"BEATJUMP PAD {pad} {name} - {key}"
+            xml = rebind(xml, 0x97 + deck * 2, 0x1F + pad, key, "Normal", description)
+    return xml
+
+
 def rekordbox_controls() -> str:
     out = []
     # PAD FX: all 16 pads of both decks, with and without SHIFT.
@@ -96,7 +137,7 @@ def main() -> None:
             basic, "FLX-Pad Extended", [EXTENDED_JS]
         ),
         "Pioneer-DDJ-FLX4-flxpad-rekordbox.midi.xml": build(
-            basic,
+            rekordbox_rebinds(basic),
             "FLX-Pad rekordbox-style",
             [REKORDBOX_JS],
             extra=rekordbox_controls(),

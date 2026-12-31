@@ -37,7 +37,7 @@ function load() {
     }
     const run = (code) => vm.runInContext(code, context);
     const flush = () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } };
-    return {run, flush, calls, get, set: (g, k, v) => values.set(`${g} ${k}`, v)};
+    return {run, flush, calls, get, script, set: (g, k, v) => values.set(`${g} ${k}`, v)};
 }
 
 const pad = (m, note, value, deck = 1) =>
@@ -154,6 +154,75 @@ test("sync toggles the lock, and tempo ranges are rekordbox's", () => {
     press();
     assert.equal(m.get(g, "sync_enabled"), 0);
     assert.deepEqual([...m.run("PioneerDDJFLX4.tempoRanges")], [0.06, 0.10, 0.16, 1.0]);
+});
+
+test("hot cues have one bank: HOT CUE pressed again changes nothing", () => {
+    const m = load(), g = "[Channel1]";
+    m.run(`PioneerDDJFLX4.padModeKeyPressed(0, 0x1B, 127, 0x90, "${g}")`);
+    const before = m.calls.length;
+    for (let press = 0; press < 3; press++) {
+        m.run(`PioneerDDJFLX4.padModeKeyPressed(0, 0x1B, 127, 0x90, "${g}")`);
+        assert.equal(m.run(`PioneerDDJFLX4.getHotcueBank("${g}")`), 0);
+    }
+    assert.equal(m.calls.length, before, "no control touched");
+    assert.equal(m.run("PioneerDDJFLX4.hotcueBankCount"), 1);
+});
+
+test("SHIFT + LOAD 2 enlarges the library, SHIFT + LOAD 1 does nothing", () => {
+    const m = load();
+    const toggles = [];
+    m.script.toggleControl = (g, k) => toggles.push(`${g} ${k}`);
+    m.run(`PioneerDDJFLX4.loadShiftPressed(0, 0x68, 127, 0x96, "[Channel1]")`);
+    assert.deepEqual(toggles, []);
+    m.run(`PioneerDDJFLX4.loadShiftPressed(0, 0x7A, 127, 0x96, "[Channel2]")`);
+    m.run(`PioneerDDJFLX4.loadShiftPressed(0, 0x7A, 0, 0x96, "[Channel2]")`);
+    assert.deepEqual(toggles, ["[Master] maximize_library"]);
+    assert.deepEqual(m.calls, []);
+});
+
+test("BROWSE press moves between tree and track list, with and without SHIFT", () => {
+    const m = load(), library = "[Library]";
+    m.set(library, "focused_widget", 3);
+    const press = (note) => {
+        m.run(`PioneerDDJFLX4.browsePress(0, ${note}, 127, 0x96, "[Library]")`);
+        m.run(`PioneerDDJFLX4.browsePress(0, ${note}, 0, 0x96, "[Library]")`);
+        return m.get(library, "focused_widget");
+    };
+    assert.equal(press(0x41), 2);
+    assert.equal(press(0x42), 3);
+    assert.equal(press(0x42), 2);
+    assert.equal(press(0x41), 3);
+});
+
+test("the rekordbox XML binds SHIFT + PLAY to play/pause and BEAT JUMP pads 7 and 8 to 8 beats", () => {
+    const xml = fs.readFileSync(path.join(dist, "Pioneer-DDJ-FLX4-flxpad-rekordbox.midi.xml"), "utf8");
+    const inputs = xml.split("</controls>")[0];
+    const key = (status, note) => {
+        const found = [...inputs.matchAll(/<key>([^<]*)<\/key>\s*<status>(0x\w+)<\/status>\s*<midino>(0x\w+)<\/midino>/g)]
+            .filter(([, , s, n]) => Number(s) === status && Number(n) === note).map(([, k]) => k);
+        assert.equal(found.length, 1, `${status.toString(16)} ${note.toString(16)}`);
+        return found[0];
+    };
+    for (const deck of [0, 1]) {
+        assert.equal(key(0x90 + deck, 0x0E), "PioneerDDJFLX4.playPressed");
+        assert.equal(key(0x90 + deck, 0x0B), "PioneerDDJFLX4.playPressed");
+        assert.equal(key(0x97 + deck * 2, 0x26), "beatjump_8_backward");
+        assert.equal(key(0x97 + deck * 2, 0x27), "beatjump_8_forward");
+        assert.equal(key(0x97 + deck * 2, 0x24), "beatjump_4_backward");
+    }
+    assert.ok(!inputs.includes("reverseroll") && !inputs.includes("beatjump_32"));
+    // Extended keeps ElHanko's own.
+    const extended = fs.readFileSync(path.join(dist, "Pioneer-DDJ-FLX4-flxpad-extended.midi.xml"), "utf8");
+    assert.ok(extended.includes("<key>reverseroll</key>") && extended.includes("<key>beatjump_32_forward</key>"));
+});
+
+test("SHIFT + PLAY toggles play like PLAY", () => {
+    const m = load(), g = "[Channel1]";
+    const toggles = [];
+    m.script.toggleControl = (group, k) => toggles.push(`${group} ${k}`);
+    m.run(`PioneerDDJFLX4.playPressed(0, 0x0E, 127, 0x90, "${g}")`);
+    m.run(`PioneerDDJFLX4.playPressed(0, 0x0E, 0, 0x90, "${g}")`);
+    assert.deepEqual(toggles, ["[Channel1] play"]);
 });
 
 test("every script function the XML names exists", () => {

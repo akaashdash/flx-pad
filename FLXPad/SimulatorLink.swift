@@ -1,4 +1,3 @@
-#if targetEnvironment(simulator)
 import Foundation
 import Network
 
@@ -6,6 +5,15 @@ import Network
 /// over localhost TCP to `tools/bridge.swift` (or to a UI test).
 final class SimulatorLink {
     static let port = UInt16(ProcessInfo.processInfo.environment["FLXPAD_BRIDGE_PORT"] ?? "") ?? 51000
+
+#if targetEnvironment(simulator)
+    static let inSimulator = true
+#else
+    static let inSimulator = false
+#endif
+    /// Always in the simulator. On an iPad only when a UI test names its port, so the same tests
+    /// can run there; the real MIDI destinations get every message as well.
+    static var wanted: Bool { inSimulator || ProcessInfo.processInfo.environment["FLXPAD_BRIDGE_PORT"] != nil }
 
     private var connection: NWConnection?
     private var buffer = Data()
@@ -54,4 +62,3 @@ final class SimulatorLink {
         }
     }
 }
-#endif

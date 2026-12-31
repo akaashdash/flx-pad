@@ -207,6 +207,25 @@ PioneerDDJFLX4.syncLongPressed = function(_channel, _control, value, _status, gr
 // rekordbox tempo ranges: 6, 10, 16 % and WIDE.
 PioneerDDJFLX4.tempoRanges = [0.06, 0.10, 0.16, 1.0];
 
+// The board has eight hot cues per track and no banks (FLX4 manual p.56), so HOT CUE pressed
+// again changes nothing.
+PioneerDDJFLX4.hotcueBankCount = 1;
+PioneerDDJFLX4.cycleHotcueBank = function() {};
+
+// SHIFT + LOAD 2 enlarges the browser, and again brings the decks back (manual p.12).
+// SHIFT + LOAD 1 is rekordbox's Related Tracks, which Mixxx does not have: it does nothing.
+PioneerDDJFLX4.loadShiftPressed = function(_channel, control, value) {
+    if (value === 0x7F && control === 0x7A) {
+        script.toggleControl("[Master]", "maximize_library");
+    }
+};
+
+// SHIFT + BROWSE press moves between the tree and the track list like the plain press (manual p.13).
+FLXPadRekordbox.basicBrowsePress = PioneerDDJFLX4.browsePress;
+PioneerDDJFLX4.browsePress = function(channel, control, value, status, group) {
+    FLXPadRekordbox.basicBrowsePress(channel, control === 0x42 ? 0x41 : control, value, status, group);
+};
+
 FLXPadRekordbox.basicShutdown = PioneerDDJFLX4.shutdown;
 PioneerDDJFLX4.shutdown = function() {
     Object.keys(FLXPadRekordbox.held).forEach(function(group) {

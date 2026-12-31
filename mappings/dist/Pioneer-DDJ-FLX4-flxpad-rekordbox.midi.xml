@@ -138,13 +138,13 @@
         </options>
       </control>
       <control>
-        <description>PLAY/PAUSE +SHIFT (DECK1) - press - Reverse playback in Slip Mode while held (Censor)</description>
+        <description>PLAY/PAUSE +SHIFT (DECK1) - press - Play/Pause</description>
         <group>[Channel1]</group>
-        <key>reverseroll</key>
+        <key>PioneerDDJFLX4.playPressed</key>
         <status>0x90</status>
         <midino>0x0E</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
@@ -158,13 +158,13 @@
         </options>
       </control>
       <control>
-        <description>PLAY/PAUSE +SHIFT (DECK2) - press - Reverse playback in Slip Mode while held (Censor)</description>
+        <description>PLAY/PAUSE +SHIFT (DECK2) - press - Play/Pause</description>
         <group>[Channel2]</group>
-        <key>reverseroll</key>
+        <key>PioneerDDJFLX4.playPressed</key>
         <status>0x91</status>
         <midino>0x0E</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
@@ -2209,9 +2209,9 @@
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 7 (DECK1) - beatjump_32_backward</description>
+        <description>BEATJUMP PAD 7 (DECK1) - beatjump_8_backward</description>
         <group>[Channel1]</group>
-        <key>beatjump_32_backward</key>
+        <key>beatjump_8_backward</key>
         <status>0x97</status>
         <midino>0x26</midino>
         <options>
@@ -2219,9 +2219,9 @@
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 8 (DECK1) - beatjump_32_forward</description>
+        <description>BEATJUMP PAD 8 (DECK1) - beatjump_8_forward</description>
         <group>[Channel1]</group>
-        <key>beatjump_32_forward</key>
+        <key>beatjump_8_forward</key>
         <status>0x97</status>
         <midino>0x27</midino>
         <options>
@@ -2290,9 +2290,9 @@
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 7 (DECK2) - beatjump_32_backward</description>
+        <description>BEATJUMP PAD 7 (DECK2) - beatjump_8_backward</description>
         <group>[Channel2]</group>
-        <key>beatjump_32_backward</key>
+        <key>beatjump_8_backward</key>
         <status>0x99</status>
         <midino>0x26</midino>
         <options>
@@ -2300,9 +2300,9 @@
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 8 (DECK2) - beatjump_32_forward</description>
+        <description>BEATJUMP PAD 8 (DECK2) - beatjump_8_forward</description>
         <group>[Channel2]</group>
-        <key>beatjump_32_forward</key>
+        <key>beatjump_8_forward</key>
         <status>0x99</status>
         <midino>0x27</midino>
         <options>

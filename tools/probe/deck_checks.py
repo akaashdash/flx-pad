@@ -42,14 +42,25 @@ def transport(m: Mixxx, d: Deck, mapping: str) -> None:
         m.led(d.cc, 0x02) > 0,
         m.led(d.cc, 0x02),
     )
-    with shift(m, d):
-        with held(m, d.note, SHIFT_PLAY, 0.6):
-            reversed_ = d.get(m, "reverseroll")
-    check(
-        f"SHIFT+PLAY plays backwards only while held {name}",
-        reversed_ == 1 and d.get(m, "reverseroll") == 0,
-        (reversed_, d.get(m, "reverseroll")),
-    )
+    if mapping == "rekordbox":  # Play/Pause with SHIFT too, as in rekordbox
+        with shift(m, d):
+            m.press(d.note, SHIFT_PLAY, 0.6)
+            paused = d.get(m, "play")
+            m.press(d.note, SHIFT_PLAY, 0.6)
+        check(
+            f"SHIFT+PLAY pauses and plays like PLAY {name}",
+            paused == 0 and d.get(m, "play") == 1 and d.get(m, "reverseroll") == 0,
+            (paused, d.get(m, "play"), d.get(m, "reverseroll")),
+        )
+    else:
+        with shift(m, d):
+            with held(m, d.note, SHIFT_PLAY, 0.6):
+                reversed_ = d.get(m, "reverseroll")
+        check(
+            f"SHIFT+PLAY plays backwards only while held {name}",
+            reversed_ == 1 and d.get(m, "reverseroll") == 0,
+            (reversed_, d.get(m, "reverseroll")),
+        )
     m.press(d.note, 0x0B)
     check(f"PLAY again pauses {name}", d.get(m, "play") == 0)
 
@@ -185,12 +196,9 @@ def sync(m: Mixxx, d: Deck, mapping: str) -> None:
     else:
         check(f"a short BEAT SYNC does not lock {name}", d.get(m, "sync_enabled") == 0)
 
-    m.send(
-        d.note, SYNC, 0x7F, 1.0
-    )  # held: the app adds the long-press note after a second
+    # Held for a second, the board and the app send only the long-press note.
     m.send(d.note, SYNC_LONG, 0x7F, 0.3)
-    m.send(d.note, SYNC_LONG, 0)
-    m.send(d.note, SYNC, 0, 0.5)
+    m.send(d.note, SYNC_LONG, 0, 0.5)
     check(f"holding BEAT SYNC locks sync {name}", d.get(m, "sync_enabled") == 1)
     m.press(d.note, SYNC, 0.5)
     check(f"pressing it again releases the lock {name}", d.get(m, "sync_enabled") == 0)

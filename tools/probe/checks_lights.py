@@ -224,10 +224,8 @@ def sync_and_phones(m: Mixxx, d: Deck, mapping: str) -> None:
             (d.other.get(m, "sync_enabled"), m.led(d.other.note, SYNC)),
         )
 
-    m.send(d.note, SYNC, 0x7F, 1.0)  # held: the app adds the long-press note
-    m.send(d.note, SYNC_LONG, 0x7F, 0.3)
-    m.send(d.note, SYNC_LONG, 0)
-    m.send(d.note, SYNC, 0, 0.5)
+    m.send(d.note, SYNC_LONG, 0x7F, 0.3)  # held: only the long-press note is sent
+    m.send(d.note, SYNC_LONG, 0, 0.5)
     sync_light("turns on when sync locks", 1)
     m.press(d.note, SYNC, 0.6)
     sync_light("turns off when sync is released", 0)
@@ -1127,7 +1125,8 @@ SECTIONS = [
     *per_deck("lights_loop_buttons", ALL, loop_buttons),
     *per_deck("lights_beat_loop_pads", ALL, beat_loop_pads),
     *per_deck("lights_hot_cue_pads", ALL, hot_cue_pads),
-    *per_deck("lights_hot_cue_banks", ELHANKO, hot_cue_banks),
+    # rekordbox-style has one bank, like the board: checks_rekordbox_pads.hot_cue_one_bank.
+    *per_deck("lights_hot_cue_banks", {"extended"}, hot_cue_banks),
     *per_deck("lights_mode_buttons", ALL, mode_buttons),
     *per_deck("lights_key_shift", ALL, key_shift_pads),
     *per_deck("lights_keyboard", {"rekordbox"}, keyboard_pads),

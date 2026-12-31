@@ -191,7 +191,18 @@ def stop_apps() -> None:
             )
 
 
-def xcodebuild(*extra: str, env: tuple[str, ...] = ()) -> int:
+# Simulator clones the app's own tests are spread over, a test class at a time. Three passed
+# repeatedly on an 8-core Mac with 16 GB that was busy with Mixxx; other counts were not compared.
+APP_TEST_WORKERS = 3
+
+
+def xcodebuild(*extra: str, env: tuple[str, ...] = (), workers: int = 1) -> int:
+    """Runs the app's tests; on `workers` simulator clones at once if more than one."""
+    parallel = (
+        ["YES", "-parallel-testing-worker-count", str(workers)]
+        if workers > 1
+        else ["NO"]
+    )
     return run(
         "env",
         f"DEVELOPER_DIR={DEVELOPER}",
@@ -206,7 +217,7 @@ def xcodebuild(*extra: str, env: tuple[str, ...] = ()) -> int:
         "-destination",
         SIMULATOR,
         "-parallel-testing-enabled",
-        "NO",
+        *parallel,
         "-derivedDataPath",
         "build",
         *extra,
@@ -216,7 +227,10 @@ def xcodebuild(*extra: str, env: tuple[str, ...] = ()) -> int:
 def app_tests() -> int:
     if run("env", f"DEVELOPER_DIR={DEVELOPER}", "xcodegen", "generate"):
         return 1
-    return xcodebuild()
+    # The live tests against Mixxx (live_app_tests) share one Mixxx and stay on one simulator.
+    return xcodebuild(
+        env=("TEST_RUNNER_FLXPAD_BRIDGE_PORT=59999",), workers=APP_TEST_WORKERS
+    )
 
 
 def live_app_tests(mappings: list[str], tracks: list[Path]) -> list[str]:

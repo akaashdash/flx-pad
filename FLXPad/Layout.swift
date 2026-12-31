@@ -17,6 +17,9 @@ struct Control<V: UIView>: UIViewRepresentable {
         let view = make()
         view.isAccessibilityElement = true
         view.accessibilityIdentifier = id // used by the UI tests
+        if let control = view as? ControlView, !control.label.isEmpty {
+            view.accessibilityLabel = control.label.replacingOccurrences(of: "\n", with: " ")
+        }
         return view
     }
     func updateUIView(_ view: V, context: Context) {}
@@ -48,7 +51,9 @@ struct ContentView: View {
 // MARK: - Building blocks
 
 /// Deck button: sends the SHIFT variant while SHIFT is held, and releases the same note it pressed.
-func deckKey(_ id: String, _ label: String, _ key: FLX4.Key, deck: Int, color: UIColor = .systemOrange) -> some View {
+/// `light: false` is for the buttons whose light the software cannot set (no MIDI-OUT in the MIDI list).
+func deckKey(_ id: String, _ label: String, _ key: FLX4.Key, deck: Int, color: UIColor = .systemOrange,
+             light: Bool = true) -> some View {
     let status = FLX4.deckNote(deck)
     var sent = key.note
     return Control("d\(deck + 1).\(id)") {
@@ -56,44 +61,52 @@ func deckKey(_ id: String, _ label: String, _ key: FLX4.Key, deck: Int, color: U
             if down { sent = decks[deck].shift ? key.shifted : key.note }
             MIDI.shared.note(status, sent, down)
         }
-        v.led = { ledKey(status, key.note) }
+        if light { v.led = { ledKey(status, key.note) } }
         return v
     }
 }
 
-/// Mixer / FX button whose SHIFT variant depends on either SHIFT.
-func globalKey(_ id: String, _ label: String, status: UInt8, _ key: FLX4.Key, color: UIColor = .systemOrange) -> some View {
-    var sent = key.note
+/// Mixer / FX button whose SHIFT variant depends on either SHIFT. `status` is read at each press.
+/// These buttons have no light the software can set.
+func globalKey(_ id: String, _ label: String, status: @escaping () -> UInt8, _ key: FLX4.Key,
+               color: UIColor = .systemOrange, configure: @escaping (PadView) -> Void = { _ in }) -> some View {
+    var sent = (status: status(), note: key.note)
     return Control(id) {
         let v = PadView(label, color: color) { down in
-            if down { sent = anyShift ? key.shifted : key.note }
-            MIDI.shared.note(status, sent, down)
+            if down { sent = (status(), anyShift ? key.shifted : key.note) }
+            MIDI.shared.note(sent.status, sent.note, down)
         }
-        v.led = { ledKey(status, key.note) }
+        configure(v)
         return v
     }
 }
 
-/// BEAT SYNC: a press sends 0x58; holding it also sends 0x5C (hardware long press; the 1 s delay is a guess).
+func globalKey(_ id: String, _ label: String, status: UInt8, _ key: FLX4.Key, color: UIColor = .systemOrange) -> some View {
+    globalKey(id, label, status: { status }, key, color: color)
+}
+
+/// BEAT SYNC sends nothing when pressed, only when let go (MIDI list, note 3): a short press sends
+/// its note on and off together. Held for `syncLongSeconds` it sends the long-press note instead,
+/// on at that moment and off at release; when the board sends that one is not documented.
 func syncKey(deck: Int) -> some View {
     let status = FLX4.deckNote(deck)
-    var sent = FLX4.sync.note
-    var hold: DispatchWorkItem?, held = false
+    var hold: DispatchWorkItem?, long = false, shifted = false
     return Control("d\(deck + 1).sync") {
         let v = PadView("BEAT\nSYNC", color: .systemCyan) { down in
             if down {
-                sent = decks[deck].shift ? FLX4.sync.shifted : FLX4.sync.note
-                if sent == FLX4.sync.note {
-                    let item = DispatchWorkItem { held = true; MIDI.shared.note(status, FLX4.syncLong, true) }
-                    hold = item
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: item)
-                }
+                shifted = decks[deck].shift
+                guard !shifted else { return } // SHIFT + BEAT SYNC has no long press
+                let item = DispatchWorkItem { long = true; MIDI.shared.note(status, FLX4.syncLong, true) }
+                hold = item
+                DispatchQueue.main.asyncAfter(deadline: .now() + FLX4.syncLongSeconds, execute: item)
             } else {
                 hold?.cancel()
                 hold = nil
-                if held { held = false; MIDI.shared.note(status, FLX4.syncLong, false) }
+                for message in FLX4.syncRelease(shift: shifted, long: long) {
+                    MIDI.shared.note(status, message.note, message.on)
+                }
+                long = false
             }
-            MIDI.shared.note(status, sent, down)
         }
         v.led = { ledKey(status, FLX4.sync.note) }
         return v
@@ -112,11 +125,12 @@ struct DeckView: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
-                deckKey("loopIn", "LOOP\nIN", FLX4.loopIn, deck: deck)
-                deckKey("loopOut", "LOOP\nOUT", FLX4.loopOut, deck: deck)
-                deckKey("reloop", "RELOOP\nEXIT", FLX4.reloop, deck: deck)
-                deckKey("callLeft", "◀ CUE/\nLOOP CALL", FLX4.callLeft, deck: deck, color: .systemGray)
-                deckKey("callRight", "CUE/ ▶\nLOOP CALL", FLX4.callRight, deck: deck, color: .systemGray)
+                // Named as printed on the board (manual p.15-16).
+                deckKey("loopIn", "IN", FLX4.loopIn, deck: deck)
+                deckKey("loopOut", "OUT", FLX4.loopOut, deck: deck)
+                deckKey("reloop", "4 BEAT\nEXIT", FLX4.reloop, deck: deck, light: false)
+                deckKey("callLeft", "◀ CUE/\nLOOP CALL", FLX4.callLeft, deck: deck, color: .systemGray, light: false)
+                deckKey("callRight", "CUE/ ▶\nLOOP CALL", FLX4.callRight, deck: deck, color: .systemGray, light: false)
             }
             .frame(height: 44)
 
@@ -259,9 +273,7 @@ struct MixerView: View {
                     knob("headMix", "HEAD MIX", status: FLX4.mixerCC, cc: FLX4.headphoneMix, color: .systemGray).frame(height: 64)
                     Text("BEAT FX").font(.caption2.bold()).foregroundColor(.red).padding(.top, 8)
                     Control("fx.level") {
-                        KnobView("LEVEL", value: 0, color: .systemRed) {
-                            MIDI.shared.send(FLX4.fxCC, FLX4.fxLevel, UInt8(($0 * 127).rounded()))
-                        }
+                        KnobView("LEVEL", value: 0, color: .systemRed) { MIDI.shared.cc14(FLX4.fxCC, FLX4.fxLevel, $0) }
                     }
                     .frame(height: 64)
                     Group {
@@ -272,7 +284,7 @@ struct MixerView: View {
                         }
                         fxChannel(0)
                         fxChannel(1)
-                        globalKey("fx.on", "ON", status: FLX4.fxNote, FLX4.fxOnOff, color: .systemRed)
+                        fxOnKey
                     }
                     .frame(height: 40)
                     Spacer()
@@ -317,10 +329,29 @@ struct MixerView: View {
         }
     }
 
-    /// One position of the Beat FX channel lever, as an on/off toggle.
+    /// FX CH SELECT is one switch on the board; here its two channels are two buttons, of which
+    /// at least one is lit. Every change sends the four notes of the new position.
     private func fxChannel(_ deck: Int) -> some View {
-        let (status, note) = FLX4.fxChannel(deck)
-        return Control("fx.ch\(deck + 1)") { PadView("CH\(deck + 1)", color: .systemRed, latching: true) { MIDI.shared.note(status, note, $0) } }
+        Control("fx.ch\(deck + 1)") {
+            PadView("CH\(deck + 1)", color: .systemRed, lit: { fxSelect.has(deck) }) { down in
+                let next = fxSelect.toggled(deck)
+                guard down, next != fxSelect else { return }
+                fxSelect = next
+                MIDI.shared.sendFXSelect()
+                NotificationCenter.default.post(name: .ledChanged, object: nil) // repaint both buttons
+            }
+        }
+    }
+
+    /// FX ON/OFF is sent on the channel FX CH SELECT picks. Its light "blinks when NOTE ON is
+    /// received, and ... lights up when NOTE OFF is received" (MIDI list, note 4).
+    private var fxOnKey: some View {
+        let light = ledKey(FLX4.fxNote, FLX4.fxOnOff.note)
+        return globalKey("fx.on", "ON", status: { fxSelect.onOffStatus }, FLX4.fxOnOff, color: .systemRed) { v in
+            v.led = { light }
+            v.steady = { FLX4.fxOnLight(MIDI.shared.received(light)) == .lit }
+            v.blinking = { FLX4.fxOnLight(MIDI.shared.received(light)) == .blinking }
+        }
     }
 }
 

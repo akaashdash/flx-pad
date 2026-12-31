@@ -82,8 +82,18 @@ final class BridgeTests: XCTestCase {
         expect("d1.sync", lit: false, "after a short press")
     }
 
+    /// True if the light goes both on and off within a few seconds.
+    private func blinks(_ id: String) -> Bool {
+        var seen: Set<Bool> = []
+        for _ in 1...15 where seen.count < 2 {
+            seen.insert(isLit(id))
+            Thread.sleep(forTimeInterval: 0.15)
+        }
+        return seen.count == 2
+    }
+
     /// The one-beat loop pad. Mixxx's mapping lights the pad while it loops; ElHanko's lights all eight
-    /// pads in this mode and RELOOP shows the loop.
+    /// pads in this mode and blinks IN while the loop runs (4 BEAT/EXIT has no light on the board).
     func testBeatLoopPad() {
         control("d1.shift").tap() // BEAT LOOP is SHIFT + BEAT JUMP
         control("d1.mode.beatJump").tap()
@@ -92,11 +102,12 @@ final class BridgeTests: XCTestCase {
             assertToggles("d1.pad3")
         } else {
             for pad in 1...8 { expect("d1.pad\(pad)", lit: true, "in BEAT LOOP mode") }
-            expect("d1.reloop", lit: false, "before the loop")
+            XCTAssertFalse(blinks("d1.loopIn"), "steady before the loop")
             control("d1.pad3").tap()
-            expect("d1.reloop", lit: true, "while looping")
+            XCTAssertTrue(blinks("d1.loopIn"), "blinks while looping")
             control("d1.pad3").tap()
-            expect("d1.reloop", lit: false, "after the loop")
+            expect("d1.loopIn", lit: true, "after the loop")
+            XCTAssertFalse(blinks("d1.loopIn"), "steady after the loop")
         }
         control("d1.mode.hotCue").tap()
     }

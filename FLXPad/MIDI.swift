@@ -18,20 +18,33 @@ final class DeckState {
 }
 let decks = [DeckState(), DeckState()]
 var anyShift: Bool { decks.contains { $0.shift } }
+/// Where the FX CH SELECT switch is. The app starts on CH1.
+var fxSelect = FLX4.FXSelect.ch1
 
 /// Sends to every MIDI destination: the network (RTP-MIDI) session for Wi-Fi, and the computer
 /// when the iPad is enabled over USB in the Mac's Audio MIDI Setup.
 final class MIDI: ObservableObject {
     static let shared = MIDI()
 
-    /// SHIFT stays on until tapped again. Only in the simulator, where a mouse cannot hold two buttons.
+    /// SHIFT stays on until tapped again. Only in the simulator, where a mouse cannot hold two buttons;
+    /// on an iPad it is held like the real button. FLXPAD_LATCH_SHIFT=0 or 1 chooses for the tests.
     static var latchShift: Bool {
-#if targetEnvironment(simulator)
-        ProcessInfo.processInfo.environment["FLXPAD_LATCH_SHIFT"] != "0"
-#else
-        false
-#endif
+        switch ProcessInfo.processInfo.environment["FLXPAD_LATCH_SHIFT"] {
+        case "0": return false
+        case "1": return true
+        default: return SimulatorLink.inSimulator
+        }
     }
+
+#if DEBUG
+    /// Test only (FLXPAD_TOUCH_TIMING=1): each message caused by a touch is preceded on the bridge
+    /// link by how long ago that touch was.
+    static let timesTouches = ProcessInfo.processInfo.environment["FLXPAD_TOUCH_TIMING"] == "1"
+    /// When the touch now being handled happened (seconds since boot); nil outside a touch.
+    var touchTime: TimeInterval?
+    /// Test only: is shown every message sent, for the unit tests that press the app's own controls.
+    var onSend: ((UInt8, UInt8, UInt8) -> Void)?
+#endif
 
     @Published private(set) var peers: [String] = []
     /// True while Mixxx's keep-alive (its position query) keeps arriving.
@@ -44,10 +57,8 @@ final class MIDI: ObservableObject {
 
     private var sysex = UMP.SysExAssembler()
     private var lastPositionQuery = -Double.infinity
-#if targetEnvironment(simulator)
     private var link: SimulatorLink?
     private var linked = false
-#endif
 
     private init() {
         session.isEnabled = true
@@ -73,11 +84,11 @@ final class MIDI: ObservableObject {
         ) { [weak self] _ in self?.connectEndpoints() }
         connectEndpoints()
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.checkMixxx() }
-#if targetEnvironment(simulator)
-        link = SimulatorLink(
-            onWords: { [weak self] in self?.handle($0) },
-            onState: { [weak self] up in self?.linked = up; self?.refreshPeers() })
-#endif
+        if SimulatorLink.wanted {
+            link = SimulatorLink(
+                onWords: { [weak self] in self?.handle($0) },
+                onState: { [weak self] up in self?.linked = up; self?.refreshPeers() })
+        }
     }
 
     private func handle(_ words: [UInt32]) {
@@ -86,7 +97,10 @@ final class MIDI: ObservableObject {
             // Mixxx repeats the query every 200 ms as a keep-alive. Answer only the first one after
             // a pause, or the app would keep overriding changes made in Mixxx.
             let now = ProcessInfo.processInfo.systemUptime
-            if now - lastPositionQuery > 2 { NotificationCenter.default.post(name: .resendPositions, object: nil) }
+            if now - lastPositionQuery > 2 {
+                NotificationCenter.default.post(name: .resendPositions, object: nil)
+                sendFXSelect() // a switch has a position too
+            }
             lastPositionQuery = now
             if !mixxxAlive { mixxxAlive = true }
         }
@@ -115,9 +129,7 @@ final class MIDI: ObservableObject {
         let network = session.connections().map { $0.host.name }
         let wired = destinations.filter { $0 != session.destinationEndpoint() }.map(name)
         peers = (network + wired).sorted()
-#if targetEnvironment(simulator)
         if linked { peers.append("Simulator bridge") }
-#endif
     }
 
     private func name(_ endpoint: MIDIEndpointRef) -> String {
@@ -137,12 +149,19 @@ final class MIDI: ObservableObject {
 
     func value(_ key: UInt16) -> UInt8 { values[key] ?? 0 }
 
+    /// The last value received, or nil if the software has not sent this key.
+    func received(_ key: UInt16) -> UInt8? { values[key] }
+
+    func sendFXSelect() { fxSelect.messages.forEach { note($0.status, $0.note, $0.on) } }
+
     func send(_ status: UInt8, _ data1: UInt8, _ data2: UInt8) {
         var list = MIDIEventList()
         var word = UMP.pack(status, data1, data2)
-#if targetEnvironment(simulator)
-        link?.send(word)
+#if DEBUG
+        onSend?(status, data1, data2)
+        if let touchTime { link?.send(UMP.delay(ProcessInfo.processInfo.systemUptime - touchTime)) }
 #endif
+        link?.send(word)
         withUnsafeMutablePointer(to: &list) { ptr in
             let packet = MIDIEventListInit(ptr, ._1_0)
             _ = MIDIEventListAdd(ptr, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &word)

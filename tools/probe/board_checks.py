@@ -480,13 +480,15 @@ def library(m: Mixxx, mapping: str) -> None:
             "LOAD 2 twice quickly copies deck 1 onto deck 2",
             second.get(m, "track_samples") == first.get(m, "track_samples"),
         )
+        # rekordbox enlarges the browser with SHIFT + LOAD 2, ElHanko with SHIFT + LOAD 1.
+        deck, load = (2, 0x7A) if mapping == "rekordbox" else (1, 0x68)
         before = m.get("[Master]", "maximize_library")
         with shift(m):
-            m.press(MIXER, 0x68, 0.8)
+            m.press(MIXER, load, 0.8)
             after = m.get("[Master]", "maximize_library")
-            m.press(MIXER, 0x68, 0.8)
+            m.press(MIXER, load, 0.8)
         check(
-            "SHIFT+LOAD 1 enlarges the library and back",
+            f"SHIFT+LOAD {deck} enlarges the library and back",
             after != before == m.get("[Master]", "maximize_library"),
             (before, after),
         )

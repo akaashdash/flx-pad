@@ -56,21 +56,24 @@ final class MappingTests: XCTestCase {
                 out.append(Address(note, mode.modeNote))
                 out += pads(mode, deck, shift: false) + pads(mode, deck, shift: true)
             }
-            out += [FLX4.jogPlatter, FLX4.jogSearch, FLX4.jogSide].map { Address(cc, $0) }
+            out += [FLX4.jogPlatter, FLX4.jogPlatterVinylOff, FLX4.jogSearch, FLX4.jogSide].map { Address(cc, $0) }
             out += [FLX4.tempo, FLX4.volume, FLX4.trim, FLX4.eqHi, FLX4.eqMid, FLX4.eqLow]
                 .flatMap { fourteenBit(cc, $0) }
             out += fourteenBit(FLX4.mixerCC, FLX4.filter(deck))
             out += [FLX4.load(deck).note, FLX4.load(deck).shifted].map { Address(FLX4.mixerNote, $0) }
-            let lever = FLX4.fxChannel(deck)
-            out.append(Address(lever.0, lever.1))
+        }
+        // FX CH SELECT sends the same four notes in every position, and FX ON/OFF follows it.
+        for position in FLX4.FXSelect.allCases {
+            out += position.messages.map { Address($0.status, $0.note) }
+            out += [FLX4.fxOnOff.note, FLX4.fxOnOff.shifted].map { Address(position.onOffStatus, $0) }
         }
         out += [FLX4.crossfader, FLX4.headphoneMix, FLX4.masterLevel, FLX4.headphoneLevel]
             .flatMap { fourteenBit(FLX4.mixerCC, $0) }
         out += [FLX4.browse.note, FLX4.browse.shifted].map { Address(FLX4.mixerCC, $0) }
         out += [FLX4.browsePress, FLX4.smartCFX].flatMap { [Address(FLX4.mixerNote, $0.note), Address(FLX4.mixerNote, $0.shifted)] }
-        out += [FLX4.fxSelect, FLX4.fxLeft, FLX4.fxRight, FLX4.fxOnOff]
+        out += [FLX4.fxSelect, FLX4.fxLeft, FLX4.fxRight]
             .flatMap { [Address(FLX4.fxNote, $0.note), Address(FLX4.fxNote, $0.shifted)] }
-        out.append(Address(FLX4.fxCC, FLX4.fxLevel))
+        out += fourteenBit(FLX4.fxCC, FLX4.fxLevel)
         return Set(out)
     }
 
@@ -78,7 +81,9 @@ final class MappingTests: XCTestCase {
 
     /// Messages the app sends that the mapping leaves unbound, on purpose.
     private static func ignored(by profile: Profile) -> Set<Address> {
-        var out: [Address] = []
+        // FX CH SELECT: every mapping reads CH1 from the first effect channel and CH2 from the second,
+        // and none binds the two notes that are always off.
+        var out = [Address(FLX4.fxNote, FLX4.fxCH2), Address(FLX4.fxNoteCH2, FLX4.fxCH1)]
         // SHIFT + Beat FX arrows: only the rekordbox-style mapping uses them (to move between effect slots).
         if profile != .rekordbox {
             out += [FLX4.fxLeft.shifted, FLX4.fxRight.shifted].map { Address(FLX4.fxNote, $0) }
@@ -101,6 +106,8 @@ final class MappingTests: XCTestCase {
             }
         }
         if profile == .builtIn {
+            // LEVEL/DEPTH is read from its MSB alone.
+            out.append(Address(FLX4.fxCC, FLX4.fxLevel + 0x20))
             // No Smart CFX, and no SHIFT + LOAD.
             out += [FLX4.smartCFX.note, FLX4.smartCFX.shifted].map { Address(FLX4.mixerNote, $0) }
             out += [0, 1].map { Address(FLX4.mixerNote, FLX4.load($0).shifted) }
@@ -183,11 +190,14 @@ final class MappingTests: XCTestCase {
             // used by sent()
             "deckNote", "deckCC", "padStatus", "mixerNote", "mixerCC", "fxNote", "fxCC", "shift", "play", "cue",
             "sync", "syncLong", "loopIn", "loopOut", "reloop", "callLeft", "callRight", "headphoneCue", "jogTouch",
-            "jogPlatter", "jogSearch", "jogSide", "tempo", "volume", "trim", "eqHi", "eqMid", "eqLow",
-            "crossfader", "headphoneMix", "filter", "browse", "browsePress", "load", "smartCFX", "masterLevel",
-            "headphoneLevel", "fxSelect", "fxLeft", "fxRight", "fxOnOff", "fxLevel", "fxChannel",
+            "jogPlatter", "jogPlatterVinylOff", "jogSearch", "jogSide", "tempo", "volume", "trim", "eqHi", "eqMid",
+            "eqLow", "crossfader", "headphoneMix", "filter", "browse", "browsePress", "load", "smartCFX",
+            "masterLevel", "headphoneLevel", "fxSelect", "fxLeft", "fxRight", "fxOnOff", "fxLevel",
+            // used by sent() through FXSelect
+            "fxNoteCH2", "fxCH1", "fxCH2",
             // not messages the app sends
-            "vuMeter", "positionQuery", "jogTicksPerTurn", "buttons", "tempoValue", "split14", "jogValues",
+            "vuMeter", "vinylMode", "positionQuery", "jogTicksPerTurn", "buttons", "tempoValue", "split14",
+            "jogValues", "syncRelease", "syncLongSeconds", "meterSteps", "meterSegments", "fxOnLight", "platterCC",
         ]
         let source = try String(contentsOf: Self.root.appendingPathComponent("FLXPad/FLX4.swift"), encoding: .utf8)
         let function = try NSRegularExpression(pattern: #"static func (\w+)"#)

@@ -508,10 +508,9 @@ def sync_leader(m: Mixxx, mapping: str) -> None:
                 d.other.get(m, "sync_leader"),
             )
 
-        m.send(d.note, SYNC, 0x7F, 1.0)
+        # Held for a second: only the long-press note is sent.
         m.send(d.note, SYNC_LONG, 0x7F, 0.5)
-        m.send(d.note, SYNC_LONG, 0)
-        m.send(d.note, SYNC, 0, 0.6)
+        m.send(d.note, SYNC_LONG, 0, 0.6)
         held_state = state()
         check(
             f"holding BEAT SYNC makes the deck the sync leader {name}",
@@ -562,8 +561,39 @@ def mode_effects(m: Mixxx, mapping: str) -> None:
     to_hot_cue(m)
 
 
+def hot_cue_one_bank(m: Mixxx, mapping: str) -> None:
+    """rekordbox-style: the board has no banks, so HOT CUE again leaves the pads on cues 1-8."""
+    for d in DECKS:
+        name = f"(deck {d.n})"
+        stop(m)
+        no_loop(m, d)
+        seek_middle(m, d)
+        hot_cue_mode(m, d)
+
+        def cues() -> tuple[float, float]:
+            return d.get(m, "hotcue_1_position"), d.get(m, "hotcue_9_position")
+
+        free = cues() == (-1, -1)
+        check(f"pad 1 is empty, and so is cue 9 {name}", free, cues())
+        if not free:  # never delete a cue this check did not make
+            continue
+        for presses in (1, 2):
+            m.press(d.note, 0x1B, 0.8)
+            m.press(d.pad, 0, 0.5)
+            got = cues()
+            check(
+                f"HOT CUE pressed again ({presses}) still stores cue 1 {name}",
+                got[0] >= 0 and got[1] < 0,
+                got,
+            )
+            with shift(m, d):
+                m.press(d.shift_pad, 0, 0.6)
+            check(f"and SHIFT+pad 1 deletes it {name}", cues() == (-1, -1), cues())
+    to_hot_cue(m)
+
+
 def hot_cue_banks(m: Mixxx, mapping: str) -> None:
-    """ElHanko: HOT CUE again moves to the next of four banks of cues."""
+    """Extended: HOT CUE again moves to the next of four banks of cues."""
     for d in DECKS:
         name = f"(deck {d.n})"
         stop(m)
@@ -599,7 +629,9 @@ def hot_cue_banks(m: Mixxx, mapping: str) -> None:
 
 def beat_jump_sizes(m: Mixxx, mapping: str) -> None:
     """Each BEAT JUMP pad, and SHIFT+CUE/LOOP CALL, moves by exactly its number of beats."""
-    longest = 8 if mapping == "built-in" else 32
+    longest = (
+        32 if mapping == "extended" else 8
+    )  # rekordbox's pads 7 and 8 jump 8 beats
     pads = [sign * beats for beats in (1, 2, 4, longest) for sign in (-1, 1)]
     for d in DECKS:
         name = f"(deck {d.n})"
@@ -678,8 +710,30 @@ def shift_browse_press(m: Mixxx, mapping: str) -> None:
     before = library_state(m)
     with shift(m):
         m.press(MIXER, 0x42, 0.8)
+        after = library_state(m)
+        if mapping == "rekordbox":
+            m.press(MIXER, 0x42, 0.8)
+    if mapping == "rekordbox":  # as the plain press, like rekordbox
+        check(
+            "SHIFT+BROWSE press moves between the track list and the sidebar, and back",
+            after[:2] == before[:2]
+            and {before[2], after[2]} == {2, 3}
+            and library_state(m) == before,
+            (before, after, library_state(m)),
+        )
+    else:
+        check("SHIFT+BROWSE press changes nothing", after == before, (before, after))
+
+
+def shift_load_1_rekordbox(m: Mixxx, mapping: str) -> None:
+    """rekordbox's Related Tracks has no counterpart in Mixxx."""
+    stop(m)
+    focus_library(m)
+    before = library_state(m)
+    with shift(m):
+        m.press(MIXER, 0x68, 0.8)
     check(
-        "SHIFT+BROWSE press changes nothing",
+        "SHIFT+LOAD 1 does nothing in rekordbox-style",
         library_state(m) == before,
         (before, library_state(m)),
     )
@@ -741,9 +795,11 @@ SECTIONS = [
     ("extra_cue_call_loop", {"built-in", "extended"}, cue_call_stored_loop),
     ("extra_sync_leader", {"rekordbox"}, sync_leader),
     ("extra_mode_buttons", EVERY, mode_effects),
-    ("extra_hot_cue_banks", ELHANKO, hot_cue_banks),
+    ("extra_hot_cue_banks", {"extended"}, hot_cue_banks),
+    ("extra_hot_cue_one_bank", {"rekordbox"}, hot_cue_one_bank),
     ("extra_beat_jump_sizes", EVERY, beat_jump_sizes),
-    ("extra_shift_load_2", ELHANKO, shift_load_2),
+    ("extra_shift_load_2", {"extended"}, shift_load_2),
+    ("extra_shift_load_1", {"rekordbox"}, shift_load_1_rekordbox),
     ("extra_shift_browse", ELHANKO, shift_browse_press),
     ("extra_built_in_shift_load", {"built-in"}, built_in_shift_load),
     ("extra_load_1_twice", ELHANKO, load_1_twice),
