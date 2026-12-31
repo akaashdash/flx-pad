@@ -52,6 +52,17 @@ def rebind(
     return inputs + end + rest
 
 
+def regroup(xml: str, status: int, note: int, group: str) -> str:
+    """Gives every input and light on (status, note) another group."""
+    pattern = (
+        r"(<group>)[^<]*(</group>\s*<key>[^<]*</key>\s*"
+        rf"<status>0x{status:02X}</status>\s*(?:<!--[^>]*-->\s*)?<midino>0x{note:02X}</midino>)"
+    )
+    xml, count = re.subn(pattern, rf"\g<1>{group}\g<2>", xml)
+    assert count == 2, (status, note, count)  # the pad and its light
+    return xml
+
+
 def rekordbox_rebinds(xml: str) -> str:
     """Inputs of ElHanko's Basic that rekordbox does differently (docs/FLX4-REFERENCE.md)."""
     for deck in (0, 1):
@@ -65,11 +76,46 @@ def rekordbox_rebinds(xml: str) -> str:
             "Script-Binding",
             f"PLAY/PAUSE +SHIFT {name} - press - Play/Pause",
         )
-        # BEAT JUMP pads 7 and 8 jump 8 beats (FLX4 manual p.60).
-        for pad, way in ((7, "backward"), (8, "forward")):
-            key = f"beatjump_8_{way}"
-            description = f"BEATJUMP PAD {pad} {name} - {key}"
-            xml = rebind(xml, 0x97 + deck * 2, 0x1F + pad, key, "Normal", description)
+        # BEAT JUMP pads jump 1, 2, 4 and 8 beats, or what SHIFT + pads 7 and 8 made of that
+        # (FLX4 manual p.60).
+        for pad in range(1, 9):
+            description = f"BEATJUMP PAD {pad} {name} - press - jump back or forward"
+            xml = rebind(
+                xml,
+                0x97 + deck * 2,
+                0x1F + pad,
+                "FLXPadRekordbox.beatJumpPad",
+                "Script-Binding",
+                description,
+            )
+        # SAMPLER: deck 1 plays slots 1-8, deck 2 slots 9-16 (FLX4 manual p.62).
+        for pad in range(8):
+            for status in (0x97 + deck * 2, 0x98 + deck * 2):
+                xml = regroup(xml, status, 0x30 + pad, f"[Sampler{deck * 8 + pad + 1}]")
+        # SHIFT + CUE/LOOP CALL deletes and saves (FLX4 manual p.16-17); SHIFT + IN and OUT do
+        # nothing (hardware diagram p.2).
+        for note, key, what in (
+            (
+                0x3E,
+                "cueDelete",
+                "CUE/LOOP CALL LEFT +SHIFT - press - delete the called hot cue",
+            ),
+            (
+                0x3D,
+                "cueSave",
+                "CUE/LOOP CALL RIGHT +SHIFT - press - save a hot cue or loop",
+            ),
+            (0x4C, "nothing", "IN +SHIFT - nothing"),
+            (0x4E, "nothing", "OUT +SHIFT - nothing"),
+        ):
+            xml = rebind(
+                xml,
+                0x90 + deck,
+                note,
+                f"FLXPadRekordbox.{key}",
+                "Script-Binding",
+                f"{what} {name}",
+            )
     return xml
 
 
@@ -88,6 +134,16 @@ def rekordbox_controls() -> str:
                             base + pad,
                         )
                     )
+    for deck in (1, 2):
+        group = f"[Channel{deck}]"
+        # SHIFT + BEAT JUMP pads 7 and 8 change the jump sizes.
+        for note in (0x26, 0x27):
+            out.append(
+                control(group, "FLXPadRekordbox.beatJumpSize", 0x96 + deck * 2, note)
+            )
+        # Fader start: what the board sends when a fader moves with SHIFT held.
+        out.append(control(group, "FLXPadRekordbox.faderStart", 0x8F + deck, 0x66))
+        out.append(control(group, "FLXPadRekordbox.faderStop", 0x8F + deck, 0x52))
     # SHIFT + BEAT arrows move between effect slots.
     out.append(
         control("[EffectRack1_EffectUnit1]", "FLXPadRekordbox.focusLeft", 0x94, 0x66)

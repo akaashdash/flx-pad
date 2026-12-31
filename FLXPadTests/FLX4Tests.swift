@@ -143,6 +143,37 @@ final class FLX4Tests: XCTestCase {
         XCTAssertTrue(FLX4.split14(0.75) == (95, 127))
     }
 
+    /// Fader start, as the MIDI list gives it (p.2): 9n 66 "From the bottom to other position" and
+    /// 9n 52 "From other than the bottom to the bottom".
+    func testChannelFaderStartIsSentAtTheBottomOnly() {
+        XCTAssertTrue((FLX4.faderStart, FLX4.faderStop) == (0x66, 0x52))
+        XCTAssertEqual(FLX4.channelFaderStart(from: 0, to: 0.01), 0x66)
+        XCTAssertEqual(FLX4.channelFaderStart(from: 0, to: 1), 0x66)
+        XCTAssertEqual(FLX4.channelFaderStart(from: 0.01, to: 0), 0x52)
+        XCTAssertEqual(FLX4.channelFaderStart(from: 1, to: 0), 0x52)
+        for (from, to) in [(0.0, 0.0), (1.0, 1.0), (0.2, 0.9), (1.0, 0.1), (0.5, 0.5)] {
+            XCTAssertNil(FLX4.channelFaderStart(from: from, to: to), "\(from) to \(to)")
+        }
+    }
+
+    /// Crossfader start: 90 66 "From the right edge to left", 90 52 "From other than right edge to
+    /// the right edge", 91 66 "From the left edge to right", 91 52 "From other than left edge to the
+    /// left edge".
+    func testCrossfaderStartIsSentAtTheEdgesOnly() {
+        func bytes(_ from: Double, _ to: Double) -> [[UInt8]] {
+            FLX4.crossfaderStart(from: from, to: to).map { [FLX4.deckNote($0.deck), $0.note] }
+        }
+        XCTAssertEqual(bytes(1, 0.9), [[0x90, 0x66]])
+        XCTAssertEqual(bytes(0.9, 1), [[0x90, 0x52]])
+        XCTAssertEqual(bytes(0, 0.1), [[0x91, 0x66]])
+        XCTAssertEqual(bytes(0.1, 0), [[0x91, 0x52]])
+        XCTAssertEqual(bytes(1, 0), [[0x90, 0x66], [0x91, 0x52]], "edge to edge in one move")
+        XCTAssertEqual(bytes(0, 1), [[0x90, 0x52], [0x91, 0x66]])
+        for (from, to) in [(0.5, 0.5), (0.0, 0.0), (1.0, 1.0), (0.2, 0.8), (0.8, 0.2)] {
+            XCTAssertEqual(bytes(from, to), [], "\(from) to \(to)")
+        }
+    }
+
     func testModeButtonsAndTheirShiftModes() {
         XCTAssertEqual(FLX4.PadMode.buttons.map(\.shifted), [.stems, .padFX2, .beatLoop, .keyShift])
     }

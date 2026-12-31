@@ -9,7 +9,7 @@ const dist = path.join(__dirname, "..", "dist");
 
 // A stand-in for Mixxx: controls are a plain map, one-shot timers run when flushed.
 function load() {
-    const values = new Map(), calls = [], timers = new Map();
+    const values = new Map(), calls = [], timers = new Map(), lights = new Map();
     let nextTimer = 1;
     const get = (g, k) => values.get(`${g} ${k}`) ?? 0;
     const engine = {
@@ -27,17 +27,19 @@ function load() {
     const script = {
         deckFromGroup: (g) => Number(g.match(/Channel(\d)/)[1]),
         triggerControl: (g, k) => calls.push([g, k, 1]),
-        absoluteLin: (v) => v, toggleControl() {},
+        absoluteLin: (v) => v, toggleControl() {}, samplerRegEx: /^\[Sampler(\d+)\]$/,
     };
+    const midi = {sendShortMsg: (status, note, value) => lights.set(status << 8 | note, value), sendSysexMsg() {}};
     const context = vm.createContext({
-        engine, script, midi: {sendShortMsg() {}, sendSysexMsg() {}}, components: {}, console, print() {},
+        engine, script, midi, components: {}, console, print() {},
     });
     for (const file of ["Pioneer-DDJ-FLX4-2.0.script.js", "Pioneer-DDJ-FLX4-rekordbox-scripts.js"]) {
         vm.runInContext(fs.readFileSync(path.join(dist, file), "utf8"), context, {filename: file});
     }
     const run = (code) => vm.runInContext(code, context);
     const flush = () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } };
-    return {run, flush, calls, get, script, set: (g, k, v) => values.set(`${g} ${k}`, v)};
+    const light = (status, note) => lights.get(status << 8 | note) ?? 0;
+    return {run, flush, calls, get, script, light, set: (g, k, v) => values.set(`${g} ${k}`, v)};
 }
 
 const pad = (m, note, value, deck = 1) =>
@@ -188,29 +190,45 @@ test("BROWSE press moves between tree and track list, with and without SHIFT", (
         m.run(`PioneerDDJFLX4.browsePress(0, ${note}, 0, 0x96, "[Library]")`);
         return m.get(library, "focused_widget");
     };
+    const keys = () => m.calls.filter(([g]) => g === library).map(([, k]) => k).filter((k) => /^Move/.test(k));
     assert.equal(press(0x41), 2);
+    assert.deepEqual(keys(), [], "from the track list no folder is opened");
     assert.equal(press(0x42), 3);
+    assert.deepEqual(keys(), ["MoveLeft"], "SHIFT + press in the tree closes the folder");
     assert.equal(press(0x42), 2);
+    assert.deepEqual(keys(), ["MoveLeft"]);
     assert.equal(press(0x41), 3);
+    assert.deepEqual(keys(), ["MoveLeft", "MoveRight"], "the plain press in the tree opens it");
 });
 
-test("the rekordbox XML binds SHIFT + PLAY to play/pause and BEAT JUMP pads 7 and 8 to 8 beats", () => {
+// Every "group key" bound to (status, note) in one half of the rekordbox XML: inputs or lights.
+function bound(status, note, part = 0) {
     const xml = fs.readFileSync(path.join(dist, "Pioneer-DDJ-FLX4-flxpad-rekordbox.midi.xml"), "utf8");
-    const inputs = xml.split("</controls>")[0];
-    const key = (status, note) => {
-        const found = [...inputs.matchAll(/<key>([^<]*)<\/key>\s*<status>(0x\w+)<\/status>\s*<midino>(0x\w+)<\/midino>/g)]
-            .filter(([, , s, n]) => Number(s) === status && Number(n) === note).map(([, k]) => k);
-        assert.equal(found.length, 1, `${status.toString(16)} ${note.toString(16)}`);
-        return found[0];
-    };
+    const row = /<group>([^<]*)<\/group>\s*<key>([^<]*)<\/key>\s*<status>(0x\w+)<\/status>\s*(?:<!--[^>]*-->\s*)?<midino>(0x\w+)<\/midino>/g;
+    return [...xml.split("</controls>")[part].matchAll(row)]
+        .filter(([, , , s, n]) => Number(s) === status && Number(n) === note).map(([, g, k]) => `${g} ${k}`);
+}
+
+test("the rekordbox XML binds what rekordbox does differently from Basic", () => {
+    const inputs = fs.readFileSync(path.join(dist, "Pioneer-DDJ-FLX4-flxpad-rekordbox.midi.xml"), "utf8")
+        .split("</controls>")[0];
     for (const deck of [0, 1]) {
-        assert.equal(key(0x90 + deck, 0x0E), "PioneerDDJFLX4.playPressed");
-        assert.equal(key(0x90 + deck, 0x0B), "PioneerDDJFLX4.playPressed");
-        assert.equal(key(0x97 + deck * 2, 0x26), "beatjump_8_backward");
-        assert.equal(key(0x97 + deck * 2, 0x27), "beatjump_8_forward");
-        assert.equal(key(0x97 + deck * 2, 0x24), "beatjump_4_backward");
+        const ch = `[Channel${deck + 1}]`, pads = 0x97 + deck * 2;
+        const expected = [
+            [0x90 + deck, 0x0E, "PioneerDDJFLX4.playPressed"], [0x90 + deck, 0x0B, "PioneerDDJFLX4.playPressed"],
+            [0x90 + deck, 0x3E, "FLXPadRekordbox.cueDelete"], [0x90 + deck, 0x3D, "FLXPadRekordbox.cueSave"],
+            [0x90 + deck, 0x4C, "FLXPadRekordbox.nothing"], [0x90 + deck, 0x4E, "FLXPadRekordbox.nothing"],
+            [0x90 + deck, 0x10, "PioneerDDJFLX4.loopInPressed"], [0x90 + deck, 0x11, "PioneerDDJFLX4.loopOutPressed"],
+            [0x90 + deck, 0x66, "FLXPadRekordbox.faderStart"], [0x90 + deck, 0x52, "FLXPadRekordbox.faderStop"],
+            [pads + 1, 0x26, "FLXPadRekordbox.beatJumpSize"], [pads + 1, 0x27, "FLXPadRekordbox.beatJumpSize"],
+        ];
+        for (let pad = 0; pad < 8; pad++) expected.push([pads, 0x20 + pad, "FLXPadRekordbox.beatJumpPad"]);
+        for (const [status, note, key] of expected) {
+            assert.deepEqual(bound(status, note), [`${ch} ${key}`], `${status.toString(16)} ${note.toString(16)}`);
+        }
+        for (let pad = 0; pad < 6; pad++) assert.deepEqual(bound(pads + 1, 0x20 + pad), [], "SHIFT + BEAT JUMP pads 1-6");
     }
-    assert.ok(!inputs.includes("reverseroll") && !inputs.includes("beatjump_32"));
+    assert.ok(!inputs.includes("reverseroll") && !inputs.includes("beatjump_") && !inputs.includes("quickJump"));
     // Extended keeps ElHanko's own.
     const extended = fs.readFileSync(path.join(dist, "Pioneer-DDJ-FLX4-flxpad-extended.midi.xml"), "utf8");
     assert.ok(extended.includes("<key>reverseroll</key>") && extended.includes("<key>beatjump_32_forward</key>"));
@@ -247,4 +265,267 @@ test("letting go of brake or spinback leaves no speed behind for the next platte
         assert.ok(m.calls.some(([k, deck, on]) => k === name && deck === 1 && on === false));
         assert.equal(m.get("[Channel1]", "scratch2"), 0);
     }
+});
+
+test("sampler pads: deck 1 plays slots 1-8 and deck 2 slots 9-16, and the lights follow", () => {
+    for (const deck of [0, 1]) {
+        for (let pad = 0; pad < 8; pad++) {
+            const group = `[Sampler${deck * 8 + pad + 1}]`, status = 0x97 + deck * 2, note = 0x30 + pad;
+            assert.deepEqual(bound(status, note), [`${group} PioneerDDJFLX4.samplerPadPressed`]);
+            assert.deepEqual(bound(status + 1, note), [`${group} PioneerDDJFLX4.samplerPadShiftPressed`]);
+            assert.deepEqual(bound(status, note, 1), [`${group} track_loaded`]);
+            assert.deepEqual(bound(status + 1, note, 1), [`${group} track_loaded`]);
+            const m = load();
+            m.set(group, "track_loaded", 1);
+            m.run(`PioneerDDJFLX4.samplerLedUpdate(1, "${group}", "track_loaded")`);
+            assert.deepEqual([m.light(status, note), m.light(status + 1, note)], [0x7F, 0x7F], group);
+            // Nothing else lit: not the pad the same slot had in Basic.
+            for (const other of [0x97, 0x98, 0x99, 0x9A]) {
+                for (let n = 0x30; n < 0x38; n++) {
+                    const own = n === note && (other === status || other === status + 1);
+                    if (!own) assert.equal(m.light(other, n), 0, group);
+                }
+            }
+            m.set(group, "play", 1);
+            m.run(`PioneerDDJFLX4.samplerLedUpdate(1, "${group}", "play")`);
+            m.set(group, "play", 0);
+            m.flush(); // the blink timer sees that it stopped
+            assert.deepEqual([m.light(status, note), m.light(status + 1, note)], [0x7F, 0x7F], `${group} stopped`);
+            m.set(group, "track_loaded", 0);
+            m.run(`PioneerDDJFLX4.samplerLedUpdate(0, "${group}", "track_loaded")`);
+            assert.deepEqual([m.light(status, note), m.light(status + 1, note)], [0, 0], `${group} empty`);
+        }
+    }
+});
+
+test("beat jump pads jump 1, 2, 4, 8 beats; SHIFT + pad 7 halves and pad 8 doubles them, per deck", () => {
+    const m = load(), g = "[Channel1]";
+    const jumps = (group = g) => {
+        const out = [];
+        for (let pad = 0; pad < 8; pad++) {
+            m.run(`FLXPadRekordbox.beatJumpPad(0, ${0x20 + pad}, 127, 0x97, "${group}")`);
+            m.run(`FLXPadRekordbox.beatJumpPad(0, ${0x20 + pad}, 0, 0x97, "${group}")`);
+            out.push(m.get(group, "beatjump"));
+        }
+        return out;
+    };
+    const size = (note, times = 1) => {
+        for (let i = 0; i < times; i++) {
+            m.run(`FLXPadRekordbox.beatJumpSize(0, ${note}, 127, 0x98, "${g}")`);
+            m.run(`FLXPadRekordbox.beatJumpSize(0, ${note}, 0, 0x98, "${g}")`);
+        }
+    };
+    assert.deepEqual(jumps(), [-1, 1, -2, 2, -4, 4, -8, 8]);
+    size(0x27);
+    assert.deepEqual(jumps(), [-2, 2, -4, 4, -8, 8, -16, 16]);
+    assert.deepEqual(jumps("[Channel2]"), [-1, 1, -2, 2, -4, 4, -8, 8], "the other deck keeps its own");
+    size(0x27, 10);
+    assert.deepEqual(jumps(), [-16, 16, -32, 32, -64, 64, -128, 128], "largest");
+    size(0x26, 20);
+    assert.deepEqual(jumps(), [-0.125, 0.125, -0.25, 0.25, -0.5, 0.5, -1, 1], "smallest");
+    size(0x27, 3);
+    assert.deepEqual(jumps(), [-1, 1, -2, 2, -4, 4, -8, 8]);
+});
+
+test("key shift: SHIFT + pad 7 raises and pad 8 lowers what the pads are set to, and the light follows", () => {
+    const m = load(), g = "[Channel1]";
+    const pitches = () => {
+        const out = [];
+        for (let pad = 0; pad < 8; pad++) {
+            m.run(`PioneerDDJFLX4.pitchPadPressed(0, ${0x70 + pad}, 127, 0x97, "${g}")`);
+            out.push(m.get(g, "pitch_adjust"));
+        }
+        return out;
+    };
+    const move = (pad, times = 1) => {
+        for (let i = 0; i < times; i++) {
+            m.run(`PioneerDDJFLX4.pitchPadShiftPressed(0, ${0x70 + pad}, 127, 0x98, "${g}")`);
+            m.run(`PioneerDDJFLX4.pitchPadShiftPressed(0, ${0x70 + pad}, 0, 0x98, "${g}")`);
+        }
+    };
+    const lit = () => [0, 1, 2, 3, 4, 5, 6, 7].filter((pad) => m.light(0x97, 0x70 + pad) > 0);
+    assert.deepEqual(pitches(), [4, 5, 6, 7, 0, 1, 2, 3]);
+    for (let pad = 0; pad < 6; pad++) move(pad);
+    assert.deepEqual(pitches(), [4, 5, 6, 7, 0, 1, 2, 3], "SHIFT + pads 1-6 do nothing");
+    m.set(g, "pitch_adjust", 2);
+    move(6);
+    assert.equal(m.get(g, "pitch_adjust"), 2, "the deck's key stays");
+    assert.deepEqual(lit(), [5], "pad 6 is now +2");
+    assert.deepEqual(pitches(), [5, 6, 7, 8, 1, 2, 3, 4]);
+    move(7, 2);
+    assert.deepEqual(pitches(), [3, 4, 5, 6, -1, 0, 1, 2]);
+    move(6, 30);
+    assert.deepEqual(pitches(), [9, 10, 11, 12, 5, 6, 7, 8], "no higher than +12");
+    move(7, 30);
+    assert.deepEqual(pitches(), [-8, -7, -6, -5, -12, -11, -10, -9], "no lower than -12");
+    m.run(`PioneerDDJFLX4.pitchPadShiftPressed(0, 0x76, 127, 0x9A, "[Channel2]")`);
+    assert.equal(m.run(`FLXPadRekordbox.semitone("keyShift", "[Channel1]", 4)`), -12, "deck 2's SHIFT pad leaves deck 1");
+    assert.equal(m.run(`FLXPadRekordbox.semitone("keyShift", "[Channel2]", 4)`), 1);
+    assert.equal(m.run(`FLXPadRekordbox.semitone("keyboard", "[Channel2]", 4)`), 0, "KEYBOARD has its own");
+});
+
+test("keyboard: an empty pad sets a hot cue, a set pad chooses it, then the pads play it at their pitch", () => {
+    const m = load(), g = "[Channel1]";
+    const pad = (n, value = 127, shift = false) => m.run(
+        `PioneerDDJFLX4.keyboardPad${shift ? "Shift" : ""}Pressed(0, ${0x40 + n}, ${value}, ${shift ? 0x98 : 0x97}, "${g}")`);
+    m.set(g, "track_loaded", 1);
+    m.run(`PioneerDDJFLX4.padModeKeyPressed(0, 0x69, 127, 0x90, "[PadMode]")`);
+    pad(2); pad(2, 0);
+    assert.deepEqual(m.calls.filter(([, k]) => k.startsWith("hotcue_")), [[g, "hotcue_3_set", 1]], "sets, plays nothing");
+    assert.equal(m.run(`PioneerDDJFLX4.keyboardHotcue["${g}"]`), 0, "not chosen yet");
+    m.set(g, "hotcue_3_status", 1);
+    pad(2); pad(2, 0);
+    assert.equal(m.run(`PioneerDDJFLX4.keyboardHotcue["${g}"]`), 3, "the second press chooses it");
+    assert.equal(m.get(g, "hotcue_3_activate"), 0, "and plays nothing");
+    pad(0);
+    assert.deepEqual([m.get(g, "pitch_adjust"), m.get(g, "hotcue_3_activate")], [4, 1]);
+    pad(0, 0);
+    assert.equal(m.get(g, "hotcue_3_activate"), 0);
+    // SHIFT + pads 1-6 neither choose nor delete; 7 raises and 8 lowers the pitches.
+    m.set(g, "hotcue_1_status", 1);
+    const before = m.calls.length;
+    for (let n = 0; n < 6; n++) { pad(n, 127, true); pad(n, 0, true); }
+    assert.equal(m.calls.length, before);
+    assert.equal(m.run(`PioneerDDJFLX4.keyboardHotcue["${g}"]`), 3);
+    pad(6, 127, true); pad(6, 0, true);
+    pad(4);
+    assert.equal(m.get(g, "pitch_adjust"), 1, "pad 5 is +1 after SHIFT + pad 7");
+    pad(4, 0);
+    pad(7, 127, true); pad(7, 127, true);
+    pad(4);
+    assert.equal(m.get(g, "pitch_adjust"), -1, "and -1 after SHIFT + pad 8 twice");
+    pad(4, 0);
+    assert.equal(m.run(`FLXPadRekordbox.semitone("keyShift", "${g}", 4)`), 0, "KEY SHIFT keeps its own");
+    // SHIFT + HOT CUE (the KEYBOARD button again) lets you choose again.
+    m.run(`PioneerDDJFLX4.padModeKeyPressed(0, 0x69, 127, 0x90, "[PadMode]")`);
+    assert.equal(m.run(`PioneerDDJFLX4.keyboardHotcue["${g}"]`), 0);
+    pad(0); pad(0, 0);
+    assert.equal(m.run(`PioneerDDJFLX4.keyboardHotcue["${g}"]`), 1);
+});
+
+test("SHIFT + CUE/LOOP CALL right saves in cue standby or in a loop; left deletes the cue just called", () => {
+    const m = load(), g = "[Channel1]";
+    const save = () => m.run(`FLXPadRekordbox.cueSave(0, 0x3D, 127, 0x90, "${g}"); FLXPadRekordbox.cueSave(0, 0x3D, 0, 0x90, "${g}")`);
+    const remove = () => m.run(`FLXPadRekordbox.cueDelete(0, 0x3E, 127, 0x90, "${g}"); FLXPadRekordbox.cueDelete(0, 0x3E, 0, 0x90, "${g}")`);
+    const hot = () => m.calls.filter(([, k]) => /^hotcue_\d+_(set|clear)$/.test(k)).map(([, k]) => k);
+    m.set(g, "track_loaded", 1);
+    m.set(g, "track_samples", 1000000);
+    m.set(g, "track_samplerate", 44100);
+    m.set(g, "cue_point", 500000);
+    m.set(g, "playposition", 0.5);
+    for (let cue = 1; cue <= 36; cue++) m.set(g, `hotcue_${cue}_position`, -1);
+    m.set(g, "hotcue_1_status", 1);
+    m.set(g, "hotcue_1_position", 100000);
+    m.set(g, "play", 1);
+    save();
+    assert.deepEqual(hot(), [], "playing without a loop saves nothing");
+    m.set(g, "play", 0);
+    m.set(g, "playposition", 0.6);
+    save();
+    assert.deepEqual(hot(), [], "paused away from the cue point saves nothing");
+    m.set(g, "playposition", 0.5);
+    save();
+    assert.deepEqual(hot(), ["hotcue_2_set"], "cue standby saves into the first free hot cue");
+    m.set(g, "hotcue_2_status", 1);
+    m.set(g, "hotcue_2_position", 500000);
+    m.set(g, "play", 1);
+    m.set(g, "loop_enabled", 1);
+    save();
+    assert.deepEqual(hot(), ["hotcue_2_set", "hotcue_3_set"], "a running loop is saved");
+    for (let cue = 3; cue <= 8; cue++) m.set(g, `hotcue_${cue}_status`, 1);
+    save();
+    assert.equal(hot().length, 2, "with all eight in use nothing is saved");
+    m.set(g, "loop_enabled", 0);
+
+    remove();
+    assert.equal(hot().length, 2, "nothing was called up, so nothing is deleted");
+    // The stub does not move the deck, so each call is followed by where Mixxx would put it.
+    const call = (side, lands) => {
+        m.run(`PioneerDDJFLX4.cueLoopCall${side}(0, 0x53, 127, 0x90, "${g}")`);
+        m.set(g, "playposition", lands);
+    };
+    m.set(g, "play", 0);
+    m.set(g, "playposition", 0.3);
+    call("Right", 0.5); // calls hot cue 2
+    m.set(g, "playposition", 0.52);
+    remove();
+    assert.equal(hot().length, 2, "a deck that has moved off the called cue keeps it");
+    m.set(g, "playposition", 0.3);
+    call("Right", 0.5);
+    m.set(g, "play", 1);
+    remove();
+    assert.equal(hot().length, 2, "and so does one that plays");
+    m.set(g, "play", 0);
+    m.set(g, "playposition", 0.3);
+    call("Right", 0.5);
+    remove();
+    assert.deepEqual(hot().slice(2), ["hotcue_2_clear"]);
+    remove();
+    assert.equal(hot().length, 3, "only once");
+    call("Left", 0.1); // calls hot cue 1
+    m.set(g, "hotcue_1_position", 200000); // set again somewhere else since
+    m.set(g, "playposition", 0.2);
+    remove();
+    assert.equal(hot().length, 3, "a pad set again since it was called is kept");
+    call("Left", 0.2);
+    m.run(`FLXPadRekordbox.trackLoaded(1, "${g}")`);
+    remove();
+    assert.equal(hot().length, 3, "another track has no called-up cue");
+});
+
+test("fader start plays a paused deck from its cue point, and the way back returns a playing one to it", () => {
+    const m = load(), g = "[Channel2]";
+    const start = (value = 127) => m.run(`FLXPadRekordbox.faderStart(0, 0x66, ${value}, 0x91, "${g}")`);
+    const back = (value = 127) => m.run(`FLXPadRekordbox.faderStop(0, 0x52, ${value}, 0x91, "${g}")`);
+    start();
+    back();
+    assert.deepEqual(m.calls, [], "no track, not playing: nothing");
+    m.set(g, "track_loaded", 1);
+    start(0);
+    start();
+    assert.deepEqual(m.calls, [[g, "cue_gotoandplay", 1]]);
+    m.set(g, "play", 1);
+    start();
+    assert.equal(m.calls.length, 1, "a playing deck is left alone");
+    back(0);
+    back();
+    assert.deepEqual(m.calls.slice(1), [[g, "cue_gotoandstop", 1]]);
+});
+
+test("IN and OUT in a loop hand that end to the jog; outside a loop they set the loop", () => {
+    const m = load(), g = "[Channel2]";
+    const press = (name, note) => m.run(
+        `PioneerDDJFLX4.${name}(1, ${note}, 127, 0x91, "${g}"); PioneerDDJFLX4.${name}(1, ${note}, 0, 0x91, "${g}")`);
+    const adjusting = () => [m.run("PioneerDDJFLX4.loopAdjustIn[1]"), m.run("PioneerDDJFLX4.loopAdjustOut[1]"),
+        m.run("PioneerDDJFLX4.loopAdjustIn[0]"), m.run("PioneerDDJFLX4.loopAdjustOut[0]")];
+    m.set(g, "track_loaded", 1);
+    press("loopInPressed", 0x10);
+    press("loopOutPressed", 0x11);
+    assert.deepEqual(m.calls.map(([, k]) => k), ["loop_in", "loop_out"]);
+    m.set(g, "loop_enabled", 1);
+    m.set(g, "loop_start_position", 1000);
+    m.set(g, "loop_end_position", 9000);
+    press("loopInPressed", 0x10);
+    assert.deepEqual(adjusting(), [true, false, false, false]);
+    m.run(`PioneerDDJFLX4.jogTurn(1, 0x21, 66, 0xB1, "${g}")`);
+    assert.deepEqual([m.get(g, "loop_start_position"), m.get(g, "loop_end_position")], [1100, 9000]);
+    press("loopOutPressed", 0x11);
+    assert.deepEqual(adjusting(), [false, true, false, false]);
+    m.run(`PioneerDDJFLX4.jogTurn(1, 0x21, 62, 0xB1, "${g}")`);
+    assert.deepEqual([m.get(g, "loop_start_position"), m.get(g, "loop_end_position")], [1100, 8900]);
+    press("loopOutPressed", 0x11);
+    assert.deepEqual(adjusting(), [false, false, false, false], "pressed again, the jog is itself again");
+    assert.equal(m.calls.filter(([, k]) => k === "loop_in" || k === "loop_out").length, 2, "the loop was not set again");
+    m.run(`FLXPadRekordbox.nothing(1, 0x4C, 127, 0x91, "${g}")`);
+    assert.deepEqual(adjusting(), [false, false, false, false]);
+});
+
+test("a set hot cue pressed on a paused deck starts playback, and it goes on after the release", () => {
+    const m = load(), g = "[Channel1]";
+    m.set(g, "hotcue_1_status", 1);
+    m.run(`PioneerDDJFLX4.hotcuePad(0, 0x00, 127, 0x97, "${g}")`);
+    assert.deepEqual([m.get(g, "hotcue_1_goto"), m.get(g, "play")], [1, 1]);
+    m.run(`PioneerDDJFLX4.hotcuePad(0, 0x00, 0, 0x97, "${g}")`);
+    assert.equal(m.get(g, "play"), 1);
+    assert.equal(m.run(`PioneerDDJFLX4._hotcuePreview["${g}"]`), 0);
 });

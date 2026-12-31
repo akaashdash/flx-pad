@@ -195,6 +195,76 @@ final class SurfaceTests: XCTestCase {
         assertNothingStuck()
     }
 
+    /// One finger moving a fader by a fraction of its travel (up and right are positive).
+    private func slide(_ id: String, by fraction: CGFloat) {
+        guard let fader = control(id) as? FaderView else { return XCTFail("\(id) is not a fader") }
+        let finger = Finger()
+        finger.point = CGPoint(x: fader.bounds.midX, y: fader.bounds.midY)
+        fader.touchesBegan([finger], with: nil)
+        if fader.horizontal { finger.point.x += fraction * fader.dragLength } else { finger.point.y -= fraction * fader.dragLength }
+        fader.touchesMoved([finger], with: nil)
+        fader.touchesEnded([finger], with: nil)
+    }
+
+    /// What was sent since the last call, without the faders' own position messages.
+    private func drainNotes() -> [String] { drain().filter { !$0.hasPrefix("B") } }
+
+    /// Fader start: with SHIFT held, a channel fader says when it leaves the bottom and when it is
+    /// back there. Without SHIFT, and anywhere else on its way, it only sends its position.
+    func testChannelFaderStartNeedsShiftAndTheBottom() {
+        for (deck, status) in [(1, "90"), (2, "91")] {
+            let fader = "d\(deck).volume", cc = "B\(deck - 1)"
+            slide(fader, by: -2)
+            XCTAssertEqual(drain(), ["\(cc) 13 00", "\(cc) 33 00"], "no SHIFT: only the position")
+            slide(fader, by: 0.5)
+            XCTAssertEqual(drainNotes(), [])
+            slide(fader, by: -2)
+            down("d\(3 - deck).shift") // either SHIFT, as for the other mixer controls
+            XCTAssertEqual(drainNotes(), ["9\(2 - deck) 3F 7F"])
+            slide(fader, by: 0.3)
+            let start = drain()
+            XCTAssertEqual(start.count, 4)
+            XCTAssertTrue(start[0].hasPrefix("\(cc) 13 ") && start[1].hasPrefix("\(cc) 33 "), "\(start)")
+            XCTAssertEqual(Array(start.suffix(2)), ["\(status) 66 7F", "\(status) 66 00"], "position first, then the start")
+            slide(fader, by: 0.3)
+            XCTAssertEqual(drainNotes(), [], "moving on is no start")
+            NotificationCenter.default.post(name: .resendPositions, object: nil)
+            XCTAssertEqual(drainNotes(), [], "answering Mixxx's position query is no start")
+            slide(fader, by: -2)
+            XCTAssertEqual(drainNotes(), ["\(status) 52 7F", "\(status) 52 00"])
+            slide(fader, by: -0.2)
+            XCTAssertEqual(drainNotes(), [], "already at the bottom")
+            up("d\(3 - deck).shift")
+            XCTAssertEqual(drain(), ["9\(2 - deck) 3F 00"])
+        }
+        assertNothingStuck()
+    }
+
+    /// Crossfader start: leaving an edge starts the deck on the other side, reaching it sends that
+    /// deck back.
+    func testCrossfaderStartNeedsShiftAndAnEdge() {
+        slide("crossfader", by: 2)
+        slide("crossfader", by: -0.3)
+        slide("crossfader", by: 2)
+        XCTAssertEqual(drainNotes(), [], "no SHIFT: only the position")
+        down("d1.shift")
+        slide("crossfader", by: -0.3)
+        XCTAssertEqual(drainNotes(), ["90 3F 7F", "90 66 7F", "90 66 00"], "from the right edge: deck 1 starts")
+        slide("crossfader", by: -0.2)
+        XCTAssertEqual(drainNotes(), [])
+        slide("crossfader", by: 2)
+        XCTAssertEqual(drainNotes(), ["90 52 7F", "90 52 00"], "back at the right edge: deck 1 to its cue")
+        slide("crossfader", by: -2)
+        XCTAssertEqual(drainNotes(), ["90 66 7F", "90 66 00", "91 52 7F", "91 52 00"], "edge to edge")
+        slide("crossfader", by: 0.4)
+        XCTAssertEqual(drainNotes(), ["91 66 7F", "91 66 00"], "from the left edge: deck 2 starts")
+        slide("crossfader", by: -2)
+        XCTAssertEqual(drainNotes(), ["91 52 7F", "91 52 00"])
+        up("d1.shift")
+        XCTAssertEqual(drain(), ["90 3F 00"])
+        assertNothingStuck()
+    }
+
     /// A touch the system takes away (a call, a gesture) lets go like a finger lifting.
     func testCancelledTouchesLeaveNothingOn() {
         down("d1.shift"); down("d1.pad1"); down("d1.play")

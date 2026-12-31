@@ -52,6 +52,7 @@ final class MappingTests: XCTestCase {
             let note = FLX4.deckNote(deck), cc = FLX4.deckCC(deck)
             out += deckKeys().flatMap { [Address(note, $0.note), Address(note, $0.shifted)] }
             out += [Address(note, FLX4.shift), Address(note, FLX4.syncLong)]
+            out += [Address(note, FLX4.faderStart), Address(note, FLX4.faderStop)]
             for mode in FLX4.PadMode.allCases {
                 out.append(Address(note, mode.modeNote))
                 out += pads(mode, deck, shift: false) + pads(mode, deck, shift: true)
@@ -91,6 +92,10 @@ final class MappingTests: XCTestCase {
             out += [FLX4.masterLevel, FLX4.headphoneLevel].flatMap { fourteenBit(FLX4.mixerCC, $0) }
         }
         for deck in 0...1 {
+            // Fader start: only the rekordbox-style mapping binds it.
+            if profile != .rekordbox {
+                out += [FLX4.faderStart, FLX4.faderStop].map { Address(FLX4.deckNote(deck), $0) }
+            }
             switch profile {
             case .builtIn:
                 // No Pad FX in Mixxx's own mapping.
@@ -100,9 +105,12 @@ final class MappingTests: XCTestCase {
                 // SHIFT + BEAT JUMP pads: only 7 and 8 (jump size) do something.
                 out += pads(.beatJump, deck, shift: true, 1...6)
                 out += pads(.beatLoop, deck, shift: true)
-            case .extended, .rekordbox:
+            case .extended:
                 // ElHanko's base has nothing on the SHIFT layer of BEAT JUMP and BEAT LOOP.
                 out += pads(.beatJump, deck, shift: true) + pads(.beatLoop, deck, shift: true)
+            case .rekordbox:
+                // As in rekordbox: SHIFT + BEAT JUMP pads 7 and 8 change the jump size, the rest nothing.
+                out += pads(.beatJump, deck, shift: true, 1...6) + pads(.beatLoop, deck, shift: true)
             }
         }
         if profile == .builtIn {
@@ -192,12 +200,14 @@ final class MappingTests: XCTestCase {
             "sync", "syncLong", "loopIn", "loopOut", "reloop", "callLeft", "callRight", "headphoneCue", "jogTouch",
             "jogPlatter", "jogPlatterVinylOff", "jogSearch", "jogSide", "tempo", "volume", "trim", "eqHi", "eqMid",
             "eqLow", "crossfader", "headphoneMix", "filter", "browse", "browsePress", "load", "smartCFX",
-            "masterLevel", "headphoneLevel", "fxSelect", "fxLeft", "fxRight", "fxOnOff", "fxLevel",
+            "masterLevel", "headphoneLevel", "fxSelect", "fxLeft", "fxRight", "fxOnOff", "fxLevel", "faderStart",
+            "faderStop",
             // used by sent() through FXSelect
             "fxNoteCH2", "fxCH1", "fxCH2",
             // not messages the app sends
             "vuMeter", "vinylMode", "positionQuery", "jogTicksPerTurn", "buttons", "tempoValue", "split14",
             "jogValues", "syncRelease", "syncLongSeconds", "meterSteps", "meterSegments", "fxOnLight", "platterCC",
+            "channelFaderStart", "crossfaderStart",
         ]
         let source = try String(contentsOf: Self.root.appendingPathComponent("FLXPad/FLX4.swift"), encoding: .utf8)
         let function = try NSRegularExpression(pattern: #"static func (\w+)"#)

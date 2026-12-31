@@ -27,6 +27,8 @@ enum FLX4 {
     static let callRight = Key(note: 0x53, shifted: 0x3D)
     static let headphoneCue = Key(note: 0x54, shifted: 0x68)
     static let jogTouch = Key(note: 0x36, shifted: 0x67)
+    /// Fader start, sent only while SHIFT is held: "PLAY message" and "CUE message" (MIDI list p.2).
+    static let faderStart: UInt8 = 0x66, faderStop: UInt8 = 0x52
 
     // Deck CCs (deckCC). 14-bit controls send MSB on cc, LSB on cc + 0x20.
     static let jogPlatter: UInt8 = 0x22, jogSearch: UInt8 = 0x29, jogSide: UInt8 = 0x21
@@ -96,6 +98,27 @@ enum FLX4 {
         if long { return [(syncLong, false)] }
         let note = shift ? sync.shifted : sync.note
         return [(note, true), (note, false)]
+    }
+
+    /// What a channel fader (0 = bottom) sends on its deck when moved with SHIFT held: "From the
+    /// bottom to other position" starts, "From other than the bottom to the bottom" goes back
+    /// to the cue (MIDI list p.2).
+    static func channelFaderStart(from: Double, to: Double) -> UInt8? {
+        if from == 0, to > 0 { return faderStart }
+        if from > 0, to == 0 { return faderStop }
+        return nil
+    }
+
+    /// The same for the crossfader (0 = left edge), which starts the deck it moves towards: "From
+    /// the right edge to left" starts deck 1 and "From other than right edge to the right edge"
+    /// sends it back; deck 2 is the mirror image (MIDI list p.2).
+    static func crossfaderStart(from: Double, to: Double) -> [(deck: Int, note: UInt8)] {
+        var out: [(deck: Int, note: UInt8)] = []
+        if from == 1, to < 1 { out.append((0, faderStart)) }
+        if from < 1, to == 1 { out.append((0, faderStop)) }
+        if from == 0, to > 0 { out.append((1, faderStart)) }
+        if from > 0, to == 0 { out.append((1, faderStop)) }
+        return out
     }
 
     /// Lowest value that lights each step of the channel level meter, from the bottom: green,

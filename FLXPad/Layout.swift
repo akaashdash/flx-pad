@@ -250,9 +250,7 @@ struct MixerView: View {
                     EncoderView(onStep: { step in
                         MIDI.shared.send(FLX4.mixerCC, anyShift ? FLX4.browse.shifted : FLX4.browse.note, step > 0 ? 0x01 : 0x7F)
                     }, onPress: {
-                        let note = anyShift ? FLX4.browsePress.shifted : FLX4.browsePress.note
-                        MIDI.shared.note(FLX4.mixerNote, note, true)
-                        MIDI.shared.note(FLX4.mixerNote, note, false)
+                        MIDI.shared.tap(FLX4.mixerNote, anyShift ? FLX4.browsePress.shifted : FLX4.browsePress.note)
                     })
                 }
                 .frame(width: 130)
@@ -293,9 +291,16 @@ struct MixerView: View {
                 ChannelStrip(deck: 1)
             }
 
-            Control("crossfader") {
-                FaderView("", value: 0.5, center: 0.5, horizontal: true, thumb: 56) {
-                    MIDI.shared.cc14(FLX4.mixerCC, FLX4.crossfader, $0)
+            Control("crossfader") { () -> FaderView in
+                var last = 0.5
+                return FaderView("", value: last, center: 0.5, horizontal: true, thumb: 56) { value in
+                    MIDI.shared.cc14(FLX4.mixerCC, FLX4.crossfader, value)
+                    if anyShift { // fader start
+                        for start in FLX4.crossfaderStart(from: last, to: value) {
+                            MIDI.shared.tap(FLX4.deckNote(start.deck), start.note)
+                        }
+                    }
+                    last = value
                 }
             }
             .frame(height: 64)
@@ -377,7 +382,16 @@ struct ChannelStrip: View {
                     return m
                 }
                 .frame(width: 8)
-                Control("d\(deck + 1).volume") { FaderView("VOL", value: 1) { MIDI.shared.cc14(cc, FLX4.volume, $0) } }
+                Control("d\(deck + 1).volume") { () -> FaderView in
+                    var last = 1.0
+                    return FaderView("VOL", value: last) { value in
+                        MIDI.shared.cc14(cc, FLX4.volume, value)
+                        if anyShift, let note = FLX4.channelFaderStart(from: last, to: value) { // fader start
+                            MIDI.shared.tap(FLX4.deckNote(deck), note)
+                        }
+                        last = value
+                    }
+                }
             }
             .frame(maxHeight: .infinity)
         }

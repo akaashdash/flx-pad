@@ -55,6 +55,46 @@ final class ValueTests: AppTestCase {
         XCTAssertEqual(drained14("B4", 0x02, "fx.level"), 0, "fx.level down")
     }
 
+    /// Fader start (MIDI list p.2): with SHIFT held a channel fader sends 9n 52 on reaching the
+    /// bottom and 9n 66 on leaving it, after its position; the crossfader the same at its edges.
+    func testFaderStartWithShift() {
+        func notes() -> [String] { bridge.drain(1).filter { !$0.hasPrefix("B") } }
+        func move(_ id: String, _ from: CGFloat, _ to: CGFloat, times: Int = 1) {
+            let across = id == "crossfader"
+            for _ in 1...times {
+                drag(id, from: CGVector(dx: across ? from : 0.5, dy: across ? 0.5 : from),
+                     to: CGVector(dx: across ? to : 0.5, dy: across ? 0.5 : to))
+            }
+        }
+        for (deck, status) in [(1, "90"), (2, "91")] {
+            let id = "d\(deck).volume"
+            move(id, 0.1, 0.95, times: 2) // to the bottom
+            move(id, 0.95, 0.1, times: 2) // and the top
+            XCTAssertEqual(notes(), [], "\(id) without SHIFT")
+            tapShift(deck, on: true)
+            move(id, 0.1, 0.95, times: 2)
+            XCTAssertEqual(notes(), ["\(status) 52 7F", "\(status) 52 00"], "\(id) to the bottom")
+            move(id, 0.8, 0.5)
+            let start = bridge.drain(3)
+            XCTAssertEqual(start.filter { !$0.hasPrefix("B") }, ["\(status) 66 7F", "\(status) 66 00"], "\(id) off the bottom")
+            XCTAssertTrue(start.first?.hasPrefix("B\(deck - 1) 13 ") == true, "the position comes first: \(start.prefix(3))")
+            move(id, 0.95, 0.1, times: 2)
+            XCTAssertEqual(notes(), [], "\(id) on to the top")
+            tapShift(deck, on: false)
+        }
+        move("crossfader", 0.5, 0.98)
+        XCTAssertEqual(notes(), [], "crossfader without SHIFT")
+        tapShift(2, on: true)
+        move("crossfader", 0.6, 0.4)
+        XCTAssertEqual(notes(), ["90 66 7F", "90 66 00"], "off the right edge")
+        move("crossfader", 0.5, 0.98)
+        XCTAssertEqual(notes(), ["90 52 7F", "90 52 00"], "back to the right edge")
+        move("crossfader", 0.98, 0.02, times: 2)
+        XCTAssertEqual(notes(), ["90 66 7F", "90 66 00", "91 52 7F", "91 52 00"], "to the left edge")
+        move("crossfader", 0.4, 0.6)
+        XCTAssertEqual(notes(), ["91 66 7F", "91 66 00"], "off the left edge")
+        tapShift(2, on: false)
+    }
 }
 
 /// The BROWSE encoder and the jog wheels, one finger at a time.

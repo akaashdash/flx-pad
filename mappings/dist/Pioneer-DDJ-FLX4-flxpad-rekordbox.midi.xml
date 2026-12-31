@@ -511,9 +511,9 @@
         </options>
       </control>
       <control>
-        <description>SHIFT + LOOP IN (DECK1) - Loop in adjust (using jog wheel)</description>
+        <description>IN +SHIFT - nothing (DECK1)</description>
         <group>[Channel1]</group>
-        <key>PioneerDDJFLX4.toggleLoopAdjustIn</key>
+        <key>FLXPadRekordbox.nothing</key>
         <status>0x90</status>
         <midino>0x4C</midino>
         <options>
@@ -521,9 +521,9 @@
         </options>
       </control>
       <control>
-        <description>SHIFT + LOOP IN (DECK2) - Loop in adjust (using jog wheel)</description>
+        <description>IN +SHIFT - nothing (DECK2)</description>
         <group>[Channel2]</group>
-        <key>PioneerDDJFLX4.toggleLoopAdjustIn</key>
+        <key>FLXPadRekordbox.nothing</key>
         <status>0x91</status>
         <midino>0x4C</midino>
         <options>
@@ -531,9 +531,9 @@
         </options>
       </control>
       <control>
-        <description>SHIFT + LOOP OUT (DECK1) - Loop out adjust (using jog wheel)</description>
+        <description>OUT +SHIFT - nothing (DECK1)</description>
         <group>[Channel1]</group>
-        <key>PioneerDDJFLX4.toggleLoopAdjustOut</key>
+        <key>FLXPadRekordbox.nothing</key>
         <status>0x90</status>
         <midino>0x4E</midino>
         <options>
@@ -541,9 +541,9 @@
         </options>
       </control>
       <control>
-        <description>SHIFT + LOOP OUT (DECK2) - Loop out adjust (using jog wheel)</description>
+        <description>OUT +SHIFT - nothing (DECK2)</description>
         <group>[Channel2]</group>
-        <key>PioneerDDJFLX4.toggleLoopAdjustOut</key>
+        <key>FLXPadRekordbox.nothing</key>
         <status>0x91</status>
         <midino>0x4E</midino>
         <options>
@@ -561,9 +561,9 @@
         </options>
       </control>
       <control>
-        <description>CUE/LOOP CALL LEFT + SHIFT (DECK1) - press - quick jump back</description>
+        <description>CUE/LOOP CALL LEFT +SHIFT - press - delete the called hot cue (DECK1)</description>
         <group>[Channel1]</group>
-        <key>PioneerDDJFLX4.quickJumpBack</key>
+        <key>FLXPadRekordbox.cueDelete</key>
         <status>0x90</status>
         <midino>0x3E</midino>
         <options>
@@ -581,9 +581,9 @@
         </options>
       </control>
       <control>
-        <description>CUE/LOOP CALL LEFT + SHIFT (DECK2) - press - quick jump back</description>
+        <description>CUE/LOOP CALL LEFT +SHIFT - press - delete the called hot cue (DECK2)</description>
         <group>[Channel2]</group>
-        <key>PioneerDDJFLX4.quickJumpBack</key>
+        <key>FLXPadRekordbox.cueDelete</key>
         <status>0x91</status>
         <midino>0x3E</midino>
         <options>
@@ -601,9 +601,9 @@
         </options>
       </control>
       <control>
-        <description>CUE/LOOP CALL RIGHT + SHIFT (DECK1) - press - quick jump forwards</description>
+        <description>CUE/LOOP CALL RIGHT +SHIFT - press - save a hot cue or loop (DECK1)</description>
         <group>[Channel1]</group>
-        <key>PioneerDDJFLX4.quickJumpForward</key>
+        <key>FLXPadRekordbox.cueSave</key>
         <status>0x90</status>
         <midino>0x3D</midino>
         <options>
@@ -621,9 +621,9 @@
         </options>
       </control>
       <control>
-        <description>CUE/LOOP CALL RIGHT + SHIFT (DECK2) - press - quick jump forwards</description>
+        <description>CUE/LOOP CALL RIGHT +SHIFT - press - save a hot cue or loop (DECK2)</description>
         <group>[Channel2]</group>
-        <key>PioneerDDJFLX4.quickJumpForward</key>
+        <key>FLXPadRekordbox.cueSave</key>
         <status>0x91</status>
         <midino>0x3D</midino>
         <options>
@@ -2149,164 +2149,164 @@
       <!-- ========================================================= -->
       <!-- Deck 1 -->
       <control>
-        <description>BEATJUMP PAD 1 (DECK1) - beatjump_1_backward</description>
+        <description>BEATJUMP PAD 1 (DECK1) - press - jump back or forward</description>
         <group>[Channel1]</group>
-        <key>beatjump_1_backward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x97</status>
         <midino>0x20</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 2 (DECK1) - beatjump_1_forward</description>
+        <description>BEATJUMP PAD 2 (DECK1) - press - jump back or forward</description>
         <group>[Channel1]</group>
-        <key>beatjump_1_forward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x97</status>
         <midino>0x21</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 3 (DECK1) - beatjump_2_backward</description>
+        <description>BEATJUMP PAD 3 (DECK1) - press - jump back or forward</description>
         <group>[Channel1]</group>
-        <key>beatjump_2_backward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x97</status>
         <midino>0x22</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 4 (DECK1) - beatjump_2_forward</description>
+        <description>BEATJUMP PAD 4 (DECK1) - press - jump back or forward</description>
         <group>[Channel1]</group>
-        <key>beatjump_2_forward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x97</status>
         <midino>0x23</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 5 (DECK1) - beatjump_4_backward</description>
+        <description>BEATJUMP PAD 5 (DECK1) - press - jump back or forward</description>
         <group>[Channel1]</group>
-        <key>beatjump_4_backward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x97</status>
         <midino>0x24</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 6 (DECK1) - beatjump_4_forward</description>
+        <description>BEATJUMP PAD 6 (DECK1) - press - jump back or forward</description>
         <group>[Channel1]</group>
-        <key>beatjump_4_forward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x97</status>
         <midino>0x25</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 7 (DECK1) - beatjump_8_backward</description>
+        <description>BEATJUMP PAD 7 (DECK1) - press - jump back or forward</description>
         <group>[Channel1]</group>
-        <key>beatjump_8_backward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x97</status>
         <midino>0x26</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 8 (DECK1) - beatjump_8_forward</description>
+        <description>BEATJUMP PAD 8 (DECK1) - press - jump back or forward</description>
         <group>[Channel1]</group>
-        <key>beatjump_8_forward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x97</status>
         <midino>0x27</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <!-- Deck 2 -->
       <control>
-        <description>BEATJUMP PAD 1 (DECK2) - beatjump_1_backward</description>
+        <description>BEATJUMP PAD 1 (DECK2) - press - jump back or forward</description>
         <group>[Channel2]</group>
-        <key>beatjump_1_backward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x99</status>
         <midino>0x20</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 2 (DECK2) - beatjump_1_forward</description>
+        <description>BEATJUMP PAD 2 (DECK2) - press - jump back or forward</description>
         <group>[Channel2]</group>
-        <key>beatjump_1_forward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x99</status>
         <midino>0x21</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 3 (DECK2) - beatjump_2_backward</description>
+        <description>BEATJUMP PAD 3 (DECK2) - press - jump back or forward</description>
         <group>[Channel2]</group>
-        <key>beatjump_2_backward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x99</status>
         <midino>0x22</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 4 (DECK2) - beatjump_2_forward</description>
+        <description>BEATJUMP PAD 4 (DECK2) - press - jump back or forward</description>
         <group>[Channel2]</group>
-        <key>beatjump_2_forward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x99</status>
         <midino>0x23</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 5 (DECK2) - beatjump_4_backward</description>
+        <description>BEATJUMP PAD 5 (DECK2) - press - jump back or forward</description>
         <group>[Channel2]</group>
-        <key>beatjump_4_backward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x99</status>
         <midino>0x24</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 6 (DECK2) - beatjump_4_forward</description>
+        <description>BEATJUMP PAD 6 (DECK2) - press - jump back or forward</description>
         <group>[Channel2]</group>
-        <key>beatjump_4_forward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x99</status>
         <midino>0x25</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 7 (DECK2) - beatjump_8_backward</description>
+        <description>BEATJUMP PAD 7 (DECK2) - press - jump back or forward</description>
         <group>[Channel2]</group>
-        <key>beatjump_8_backward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x99</status>
         <midino>0x26</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <control>
-        <description>BEATJUMP PAD 8 (DECK2) - beatjump_8_forward</description>
+        <description>BEATJUMP PAD 8 (DECK2) - press - jump back or forward</description>
         <group>[Channel2]</group>
-        <key>beatjump_8_forward</key>
+        <key>FLXPadRekordbox.beatJumpPad</key>
         <status>0x99</status>
         <midino>0x27</midino>
         <options>
-          <Normal />
+          <Script-Binding />
         </options>
       </control>
       <!-- BEAT JUMP MODE END -->
@@ -2393,7 +2393,7 @@
       </control>
       <control>
         <description>PAD 5 (LEFT) SAMPLE MODE - press - Start/restart loaded sample</description>
-        <group>[Sampler9]</group>
+        <group>[Sampler5]</group>
         <key>PioneerDDJFLX4.samplerPadPressed</key>
         <status>0x97</status>
         <midino>0x34</midino>
@@ -2403,7 +2403,7 @@
       </control>
       <control>
         <description>PAD 5 (LEFT)+SHIFT SAMPLE MODE - press - Stop playback or load selected track</description>
-        <group>[Sampler9]</group>
+        <group>[Sampler5]</group>
         <key>PioneerDDJFLX4.samplerPadShiftPressed</key>
         <status>0x98</status>
         <midino>0x34</midino>
@@ -2413,7 +2413,7 @@
       </control>
       <control>
         <description>PAD 6 (LEFT) SAMPLE MODE - press - Start/restart loaded sample</description>
-        <group>[Sampler10]</group>
+        <group>[Sampler6]</group>
         <key>PioneerDDJFLX4.samplerPadPressed</key>
         <status>0x97</status>
         <midino>0x35</midino>
@@ -2423,7 +2423,7 @@
       </control>
       <control>
         <description>PAD 6 (LEFT)+SHIFT SAMPLE MODE - press - Stop playback or load selected track</description>
-        <group>[Sampler10]</group>
+        <group>[Sampler6]</group>
         <key>PioneerDDJFLX4.samplerPadShiftPressed</key>
         <status>0x98</status>
         <midino>0x35</midino>
@@ -2433,7 +2433,7 @@
       </control>
       <control>
         <description>PAD 7 (LEFT) SAMPLE MODE - press - Start/restart loaded sample</description>
-        <group>[Sampler11]</group>
+        <group>[Sampler7]</group>
         <key>PioneerDDJFLX4.samplerPadPressed</key>
         <status>0x97</status>
         <midino>0x36</midino>
@@ -2443,7 +2443,7 @@
       </control>
       <control>
         <description>PAD 7 (LEFT)+SHIFT SAMPLE MODE - press - Stop playback or load selected track</description>
-        <group>[Sampler11]</group>
+        <group>[Sampler7]</group>
         <key>PioneerDDJFLX4.samplerPadShiftPressed</key>
         <status>0x98</status>
         <midino>0x36</midino>
@@ -2453,7 +2453,7 @@
       </control>
       <control>
         <description>PAD 8 (LEFT) SAMPLE MODE - press - Start/restart loaded sample</description>
-        <group>[Sampler12]</group>
+        <group>[Sampler8]</group>
         <key>PioneerDDJFLX4.samplerPadPressed</key>
         <status>0x97</status>
         <midino>0x37</midino>
@@ -2463,7 +2463,7 @@
       </control>
       <control>
         <description>PAD 8 (LEFT)+SHIFT SAMPLE MODE - press - Stop playback or load selected track</description>
-        <group>[Sampler12]</group>
+        <group>[Sampler8]</group>
         <key>PioneerDDJFLX4.samplerPadShiftPressed</key>
         <status>0x98</status>
         <midino>0x37</midino>
@@ -2473,7 +2473,7 @@
       </control>
       <control>
         <description>PAD 1 (RIGHT) SAMPLE MODE - press - Start/restart loaded sample</description>
-        <group>[Sampler5]</group>
+        <group>[Sampler9]</group>
         <key>PioneerDDJFLX4.samplerPadPressed</key>
         <status>0x99</status>
         <midino>0x30</midino>
@@ -2483,7 +2483,7 @@
       </control>
       <control>
         <description>PAD 1 (Right)+SHIFT SAMPLE MODE - press - Stop playback or load selected track</description>
-        <group>[Sampler5]</group>
+        <group>[Sampler9]</group>
         <key>PioneerDDJFLX4.samplerPadShiftPressed</key>
         <status>0x9A</status>
         <midino>0x30</midino>
@@ -2493,7 +2493,7 @@
       </control>
       <control>
         <description>PAD 2 (RIGHT) SAMPLE MODE - press - Start/restart loaded sample</description>
-        <group>[Sampler6]</group>
+        <group>[Sampler10]</group>
         <key>PioneerDDJFLX4.samplerPadPressed</key>
         <status>0x99</status>
         <midino>0x31</midino>
@@ -2503,7 +2503,7 @@
       </control>
       <control>
         <description>PAD 2 (Right)+SHIFT SAMPLE MODE - press - Stop playback or load selected track</description>
-        <group>[Sampler6]</group>
+        <group>[Sampler10]</group>
         <key>PioneerDDJFLX4.samplerPadShiftPressed</key>
         <status>0x9A</status>
         <midino>0x31</midino>
@@ -2513,7 +2513,7 @@
       </control>
       <control>
         <description>PAD 3 (RIGHT) SAMPLE MODE - press - Start/restart loaded sample</description>
-        <group>[Sampler7]</group>
+        <group>[Sampler11]</group>
         <key>PioneerDDJFLX4.samplerPadPressed</key>
         <status>0x99</status>
         <midino>0x32</midino>
@@ -2523,7 +2523,7 @@
       </control>
       <control>
         <description>PAD 3 (Right)+SHIFT SAMPLE MODE - press - Stop playback or load selected track</description>
-        <group>[Sampler7]</group>
+        <group>[Sampler11]</group>
         <key>PioneerDDJFLX4.samplerPadShiftPressed</key>
         <status>0x9A</status>
         <midino>0x32</midino>
@@ -2533,7 +2533,7 @@
       </control>
       <control>
         <description>PAD 4 (RIGHT) SAMPLE MODE - press - Start/restart loaded sample</description>
-        <group>[Sampler8]</group>
+        <group>[Sampler12]</group>
         <key>PioneerDDJFLX4.samplerPadPressed</key>
         <status>0x99</status>
         <midino>0x33</midino>
@@ -2543,7 +2543,7 @@
       </control>
       <control>
         <description>PAD 4 (Right)+SHIFT SAMPLE MODE - press - Stop playback or load selected track</description>
-        <group>[Sampler8]</group>
+        <group>[Sampler12]</group>
         <key>PioneerDDJFLX4.samplerPadShiftPressed</key>
         <status>0x9A</status>
         <midino>0x33</midino>
@@ -3532,6 +3532,78 @@
         </options>
       </control>
       <control>
+        <group>[Channel1]</group>
+        <key>FLXPadRekordbox.beatJumpSize</key>
+        <status>0x98</status>
+        <midino>0x26</midino>
+        <options>
+          <Script-Binding />
+        </options>
+      </control>
+      <control>
+        <group>[Channel1]</group>
+        <key>FLXPadRekordbox.beatJumpSize</key>
+        <status>0x98</status>
+        <midino>0x27</midino>
+        <options>
+          <Script-Binding />
+        </options>
+      </control>
+      <control>
+        <group>[Channel1]</group>
+        <key>FLXPadRekordbox.faderStart</key>
+        <status>0x90</status>
+        <midino>0x66</midino>
+        <options>
+          <Script-Binding />
+        </options>
+      </control>
+      <control>
+        <group>[Channel1]</group>
+        <key>FLXPadRekordbox.faderStop</key>
+        <status>0x90</status>
+        <midino>0x52</midino>
+        <options>
+          <Script-Binding />
+        </options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>FLXPadRekordbox.beatJumpSize</key>
+        <status>0x9A</status>
+        <midino>0x26</midino>
+        <options>
+          <Script-Binding />
+        </options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>FLXPadRekordbox.beatJumpSize</key>
+        <status>0x9A</status>
+        <midino>0x27</midino>
+        <options>
+          <Script-Binding />
+        </options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>FLXPadRekordbox.faderStart</key>
+        <status>0x91</status>
+        <midino>0x66</midino>
+        <options>
+          <Script-Binding />
+        </options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>FLXPadRekordbox.faderStop</key>
+        <status>0x91</status>
+        <midino>0x52</midino>
+        <options>
+          <Script-Binding />
+        </options>
+      </control>
+      <control>
         <group>[EffectRack1_EffectUnit1]</group>
         <key>FLXPadRekordbox.focusLeft</key>
         <status>0x94</status>
@@ -4024,7 +4096,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler9]</group>
+        <group>[Sampler5]</group>
         <key>track_loaded</key>
         <status>0x97</status>
         <midino>0x34</midino>
@@ -4032,7 +4104,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler10]</group>
+        <group>[Sampler6]</group>
         <key>track_loaded</key>
         <status>0x97</status>
         <midino>0x35</midino>
@@ -4040,7 +4112,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler11]</group>
+        <group>[Sampler7]</group>
         <key>track_loaded</key>
         <status>0x97</status>
         <midino>0x36</midino>
@@ -4048,7 +4120,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler12]</group>
+        <group>[Sampler8]</group>
         <key>track_loaded</key>
         <status>0x97</status>
         <midino>0x37</midino>
@@ -4058,7 +4130,7 @@
       <!-- SAMPLER Mode Pads (while SHIFT is NOT pressed)-->
       <!-- Deck 2 pads -->
       <output>
-        <group>[Sampler5]</group>
+        <group>[Sampler9]</group>
         <key>track_loaded</key>
         <status>0x99</status>
         <midino>0x30</midino>
@@ -4066,7 +4138,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler6]</group>
+        <group>[Sampler10]</group>
         <key>track_loaded</key>
         <status>0x99</status>
         <midino>0x31</midino>
@@ -4074,7 +4146,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler7]</group>
+        <group>[Sampler11]</group>
         <key>track_loaded</key>
         <status>0x99</status>
         <midino>0x32</midino>
@@ -4082,7 +4154,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler8]</group>
+        <group>[Sampler12]</group>
         <key>track_loaded</key>
         <status>0x99</status>
         <midino>0x33</midino>
@@ -4156,7 +4228,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler9]</group>
+        <group>[Sampler5]</group>
         <key>track_loaded</key>
         <status>0x98</status>
         <midino>0x34</midino>
@@ -4164,7 +4236,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler10]</group>
+        <group>[Sampler6]</group>
         <key>track_loaded</key>
         <status>0x98</status>
         <midino>0x35</midino>
@@ -4172,7 +4244,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler11]</group>
+        <group>[Sampler7]</group>
         <key>track_loaded</key>
         <status>0x98</status>
         <midino>0x36</midino>
@@ -4180,7 +4252,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler12]</group>
+        <group>[Sampler8]</group>
         <key>track_loaded</key>
         <status>0x98</status>
         <midino>0x37</midino>
@@ -4190,7 +4262,7 @@
       <!-- SAMPLER Mode Pads (while SHIFT IS pressed)-->
       <!-- Deck 2 pads -->
       <output>
-        <group>[Sampler5]</group>
+        <group>[Sampler9]</group>
         <key>track_loaded</key>
         <status>0x9A</status>
         <midino>0x30</midino>
@@ -4198,7 +4270,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler6]</group>
+        <group>[Sampler10]</group>
         <key>track_loaded</key>
         <status>0x9A</status>
         <midino>0x31</midino>
@@ -4206,7 +4278,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler7]</group>
+        <group>[Sampler11]</group>
         <key>track_loaded</key>
         <status>0x9A</status>
         <midino>0x32</midino>
@@ -4214,7 +4286,7 @@
         <minimum>0.5</minimum>
       </output>
       <output>
-        <group>[Sampler8]</group>
+        <group>[Sampler12]</group>
         <key>track_loaded</key>
         <status>0x9A</status>
         <midino>0x33</midino>

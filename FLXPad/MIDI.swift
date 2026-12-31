@@ -171,6 +171,12 @@ final class MIDI: ObservableObject {
 
     func note(_ status: UInt8, _ note: UInt8, _ on: Bool) { send(status, note, on ? 0x7F : 0x00) }
 
+    /// A note on and off together, for what has no held state.
+    func tap(_ status: UInt8, _ note: UInt8) {
+        self.note(status, note, true)
+        self.note(status, note, false)
+    }
+
     func cc14(_ status: UInt8, _ cc: UInt8, _ value: Double) {
         let v = FLX4.split14(value)
         send(status, cc, v.msb) // Mixxx applies the value when the LSB arrives
