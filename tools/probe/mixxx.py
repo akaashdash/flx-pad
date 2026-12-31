@@ -28,13 +28,22 @@ class Front:
     """One test at a time may have its Mixxx in front, across processes."""
 
     file = None
+    taken = False  # whether the section that is running asked for the front
+    waited = 0.0  # seconds spent waiting for another test to give it up
 
     @classmethod
     def take(cls) -> None:
+        cls.taken = True
         path = os.environ.get("FLXPAD_FRONT_LOCK")
         if path and not cls.file:
+            started = time.monotonic()
+            # A Mixxx that is waiting to start holds start.lock, and so goes first: the sections
+            # of one copy, one after another, would otherwise never let it in.
+            with open(Path(path).with_name("start.lock"), "w") as turn:
+                fcntl.flock(turn, fcntl.LOCK_EX)
             cls.file = open(path, "w")
             fcntl.flock(cls.file, fcntl.LOCK_EX)
+            cls.waited += time.monotonic() - started
 
     @classmethod
     def release(cls) -> None:
@@ -114,12 +123,12 @@ class Mixxx:
             self.values[int(key)] = float(value)
             self.last = time.monotonic()
 
-    def barrier(self) -> None:
+    def barrier(self, timeout: float = 10) -> None:
         """Returns once Mixxx has handled everything sent so far and reported what it changed."""
         self.ping = self.ping % 127 + 1
         self.sock.sendall(struct.pack(">I", 0x209D7E00 | self.ping))
         with self.echoed:
-            if not self.echoed.wait_for(lambda: self.echo == self.ping, timeout=10):
+            if not self.echoed.wait_for(lambda: self.echo == self.ping, timeout):
                 raise RuntimeError("the probe did not answer")
 
     def settle(self, wait: float) -> None:
@@ -160,6 +169,17 @@ class Mixxx:
         self.send(0x9D, 0, 0x7F)
         time.sleep(1.5)
 
+    def answers(self, timeout: float = 1.0) -> bool:
+        """Asks for every name and value, and says whether the probe sent them all in time."""
+        self.send(0x9D, 0, 0x7F)
+        try:
+            self.barrier(
+                timeout
+            )  # MIDI keeps its order, so the echo follows the last value
+        except RuntimeError:
+            return False
+        return bool(self.names)
+
     def set(self, group: str, control: str, value: float, pause: float = 0.05) -> None:
         """Sets a watched control through the probe, to arrange a test: no mapping is involved."""
         number, raw = self.index[(group, control)], round(value * 1000) + 2**27
@@ -177,6 +197,9 @@ class Mixxx:
 
 
 results: list[tuple[str, str, str]] = []
+# One entry for each section that ran: its name, how long it took, which results are its own
+# (results[first:last]), and whether it needed Mixxx in front.
+sections: list[dict] = []
 
 
 def check(name: str, ok: bool, detail: object = "") -> None:
@@ -188,14 +211,26 @@ def note(name: str, detail: object) -> None:
 
 
 def section(name: str, function) -> None:
-    started = time.monotonic()
+    started, first, waited = time.monotonic(), len(results), Front.waited
+    Front.taken = False
     try:
         function()
     except Exception as error:  # one broken area must not hide the rest
         check(name, False, f"stopped: {type(error).__name__} {error}")
     finally:
         Front.release()
-    print(f"... {name} {time.monotonic() - started:.0f}s", flush=True)
+    seconds = time.monotonic() - started
+    sections.append(
+        {
+            "name": name,
+            # Time spent waiting for the front is another test's, not this section's.
+            "seconds": round(seconds - (Front.waited - waited), 1),
+            "first": first,
+            "last": len(results),
+            "front": Front.taken,
+        }
+    )
+    print(f"... {name} {seconds:.0f}s", flush=True)
 
 
 @dataclass(frozen=True)
@@ -280,7 +315,7 @@ def seek_middle(m: Mixxx, deck: Deck) -> None:
     forward(m, deck, 0.25)
 
 
-def unexercised(m: Mixxx, mapping: Path) -> dict[str, list[str]]:
+def unexercised(sent: set, mapping: Path) -> dict[str, list[str]]:
     """Bindings in the mapping that no check has sent, grouped by the function they call."""
     xml = mapping.read_text(encoding="utf-8").split("<outputs>")[0]
     missing: dict[str, list[str]] = {}
@@ -291,7 +326,7 @@ def unexercised(m: Mixxx, mapping: Path) -> dict[str, list[str]]:
             return found[1] if found else ""
 
         address = (int(tag("status"), 16), int(tag("midino"), 16))
-        if address not in m.sent and "FLXPadProbe" not in tag("key"):
+        if address not in sent and "FLXPadProbe" not in tag("key"):
             key = tag("key").replace("PioneerDDJFLX4.", "")
             missing.setdefault(key, []).append(f"{address[0]:02X}:{address[1]:02X}")
     return missing

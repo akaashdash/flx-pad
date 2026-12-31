@@ -1,5 +1,7 @@
 // Gives the iPad simulator a MIDI port on this Mac. Run: swift tools/bridge.swift
 // Creates the virtual port "FLX-Pad Simulator" and relays it to the app over localhost TCP.
+// The tests set FLXPAD_BRIDGE_NAME, FLXPAD_BRIDGE_PORT (0 takes any free port, which the "bridge
+// ready" line names) and FLXPAD_BRIDGE_QUIET, which stops the printing of every message.
 import CoreMIDI
 import Foundation
 import Network
@@ -7,11 +9,13 @@ import Network
 setbuf(stdout, nil)
 let port = UInt16(ProcessInfo.processInfo.environment["FLXPAD_BRIDGE_PORT"] ?? "") ?? 51000
 let name = (ProcessInfo.processInfo.environment["FLXPAD_BRIDGE_NAME"] ?? "FLX-Pad Simulator") as CFString
+let quiet = ProcessInfo.processInfo.environment["FLXPAD_BRIDGE_QUIET"] != nil
 var client = MIDIClientRef(), source = MIDIEndpointRef(), destination = MIDIEndpointRef()
 var app: NWConnection?
 let queue = DispatchQueue(label: "bridge")
 
 func log(_ direction: String, _ words: [UInt32]) {
+    if quiet { return }
     print(direction, words.map { String(format: "%08X", $0) }.joined(separator: " "))
 }
 
@@ -70,7 +74,7 @@ listener.newConnectionHandler = { c in
 }
 listener.stateUpdateHandler = { state in
     if case .failed(let error) = state { print("cannot listen:", error); exit(1) }
-    if case .ready = state { print("bridge ready on port \(port)") }
+    if case .ready = state { print("bridge ready on port \(listener.port?.rawValue ?? port)") }
 }
 listener.start(queue: queue)
 RunLoop.main.run()

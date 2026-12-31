@@ -5,6 +5,7 @@ Run: uv run --no-project tools/probe/build.py
 
 import importlib
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -12,7 +13,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 BUNDLED = Path("/Applications/Mixxx.app/Contents/Resources/controllers")
-OUT = ROOT / "build" / "probe"
+# tools/test_all.py gives each run a folder of its own, so two runs can go at once.
+OUT = Path(os.environ.get("FLXPAD_PROBE") or ROOT / "build" / "probe")
 PREFIX = "FLXPad-TEST-"
 
 DUMP = """      <control>

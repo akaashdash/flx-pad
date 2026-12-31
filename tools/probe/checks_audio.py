@@ -875,7 +875,11 @@ SECTIONS = [
     ("audio_key_shift", ALL, key_shift),
     ("audio_keyboard", {"rekordbox"}, keyboard),
     ("audio_loops", ALL, loops),
-    ("audio_reverse", ALL, reverse),
+    (
+        "audio_reverse",
+        {"built-in", "extended"},
+        reverse,
+    ),  # rekordbox-style: SHIFT+PLAY is play/pause
     ("audio_scratch", ALL, scratch),
     ("audio_scratch_direction", ALL, scratch_direction),
     ("audio_brake", {"rekordbox"}, brake),
