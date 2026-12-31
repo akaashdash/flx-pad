@@ -1,9 +1,10 @@
 """Points Mixxx at a real iPad on the cable and opens it with two test tracks.
 
-    uv run --no-project tools/link_ipad.py [built-in|rekordbox|extended]
+    uv run --no-project tools/link_ipad.py [built-in|rekordbox|extended] [debug]
 
 First plug the iPad in, open FLX-Pad on it and click Enable under the iPad in Audio MIDI Setup
 (Window > Show Audio Devices). Mixxx then lists it as the controller "iPad". Closes Mixxx if open.
+With "debug", Mixxx writes every message it receives into its log (see tools/test_cable_mixxx.sh).
 To check the link from end to end, run the one test that needs it on the iPad:
 
     env TEST_RUNNER_FLXPAD_DEVICE_LINK=1 xcodebuild test -project FLXPad.xcodeproj -scheme FLXPad \
@@ -34,5 +35,5 @@ for section, value in (("ControllerPreset", mapping), ("Controller", "1")):
     )
 t.CONFIG.write_text(text, encoding="utf-8")
 tracks = sorted(t.MUSIC.glob("*.mp3"))[:2]
-t.open_mixxx(mapping, tracks)
+t.open_mixxx(mapping, (["--controller-debug"] if "debug" in sys.argv[2:] else []) + tracks)
 print("opened")
