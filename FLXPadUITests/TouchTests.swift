@@ -321,6 +321,45 @@ final class TouchTests: AppTestCase {
         assertNothingStuck()
     }
 
+    /// Four and five fingers moving together are also iPadOS's own gestures: a swipe up goes to the
+    /// home screen, a pinch closes the app. The four faders pushed up at once, then five fingers
+    /// drawn together on faders, must stay with the app and move every control.
+    /// No app can switch those gestures off: it takes Settings > Multitasking & Gestures > Four &
+    /// Five Finger Gestures. With them on, this fails on an iPad (26.0.1) and in the simulator
+    /// (26.5) alike: the faders stop and the app shrinks away. So it runs only when told that they
+    /// are off (FLXPAD_GESTURES_OFF=1), to prove that the setting is enough.
+    func testFourAndFiveFingersMovingTogetherStayInTheApp() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["FLXPAD_GESTURES_OFF"] == "1",
+                          "iPadOS's four and five finger gestures are on unless switched off in Settings")
+        let down = CGVector(dx: 0.5, dy: 0.8), up = CGVector(dx: 0.5, dy: 0.2)
+        for id in ["d1.tempo", "d1.volume", "d2.volume", "d2.tempo"] {  // each has room to go up
+            touch([slide(id, 0, 0.3, from: up, to: down)])
+        }
+        _ = bridge.drain()
+        let four = play([slide("d1.tempo", 0, 0.5, from: down, to: up), slide("d1.volume", 0, 0.5, from: down, to: up),
+                         slide("d2.volume", 0, 0.5, from: down, to: up), slide("d2.tempo", 0, 0.5, from: down, to: up)],
+                        expecting: 8)
+        for prefix in ["B0 00 ", "B0 13 ", "B1 13 ", "B1 00 "] {
+            XCTAssertTrue(four.contains { $0.hasPrefix(prefix) }, "four fingers swiping up: \(prefix) moved")
+        }
+        XCTAssertEqual(app.state, .runningForeground, "four fingers swiping up left the app")
+        XCTAssertEqual(app.windows.firstMatch.frame, app.frame, "four fingers swiping up shrank the app")
+
+        // Five fingers closing in on the middle of the screen: iPadOS's pinch to the home screen.
+        let five = play([slide("d1.tempo", 0, 0.5, from: CGVector(dx: 0.5, dy: 0.2), to: CGVector(dx: 0.5, dy: 0.6)),
+                         slide("d2.tempo", 0, 0.5, from: CGVector(dx: 0.5, dy: 0.2), to: CGVector(dx: 0.5, dy: 0.6)),
+                         slide("d1.volume", 0, 0.5, from: CGVector(dx: 0.5, dy: 0.8), to: CGVector(dx: 0.5, dy: 0.4)),
+                         slide("d2.volume", 0, 0.5, from: CGVector(dx: 0.5, dy: 0.8), to: CGVector(dx: 0.5, dy: 0.4)),
+                         slide("crossfader", 0, 0.5, from: CGVector(dx: 0.2, dy: 0.5), to: CGVector(dx: 0.5, dy: 0.5))],
+                        expecting: 10)
+        for prefix in ["B0 00 ", "B0 13 ", "B1 13 ", "B1 00 ", "B6 1F "] {
+            XCTAssertTrue(five.contains { $0.hasPrefix(prefix) }, "five fingers pinching: \(prefix) moved")
+        }
+        XCTAssertEqual(app.state, .runningForeground, "five fingers pinching left the app")
+        XCTAssertEqual(app.windows.firstMatch.frame, app.frame, "five fingers pinching shrank the app")
+        _ = bridge.drain()
+    }
+
     /// Both platters turned at once, deck 1 forwards and deck 2 backwards, a quarter turn each.
     func testBothJogsTurnedAtOnce() {
         let got = play([turn("d1.jog", 0, 0.6, radius: 0.5, turns: 0.25), turn("d2.jog", 0, 0.6, radius: 0.5, turns: -0.25)],
