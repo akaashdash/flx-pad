@@ -23,6 +23,33 @@ final class DeviceLinkTests: XCTestCase {
         return seen
     }
 
+    /// From a finger landing on the iPad to Mixxx's answer arriving back on it: through the app,
+    /// the cable, Mixxx and the mapping, and the same way back. One way is less than this.
+    func testHowLongMixxxTakesToAnswerAPress() {
+        app.terminate()
+        app.launchEnvironment["FLXPAD_TOUCH_TIMING"] = "1"
+        app.launch()
+        let status = app.descendants(matching: .any)["status"]
+        let linked = NSPredicate(format: "label CONTAINS 'Mixxx connected'")
+        wait(for: [expectation(for: linked, evaluatedWith: status)], timeout: 20)
+        let fader = app.descendants(matching: .any)["d1.volume"]  // nothing is heard
+        fader.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+            .press(forDuration: 0.05, thenDragTo: fader.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1.2)))
+        let play = app.descendants(matching: .any)["d1.play"]
+        for _ in 1...30 {
+            play.tap()
+            Thread.sleep(forTimeInterval: 0.35)
+        }
+        let text = status.label.components(separatedBy: "answers ").last ?? ""
+        let answers = text.split(separator: " ").compactMap { Double($0) }.sorted()
+        XCTAssertGreaterThanOrEqual(answers.count, 25, "an answer for nearly every press: \(status.label)")
+        guard let worst = answers.last else { return }
+        let median = answers[answers.count / 2]
+        print(String(format: "ROUNDTRIP PLAY: %d answers, median %.1f ms, fastest %.1f ms, worst %.1f ms", answers.count, median,
+                     answers[0], worst))
+        XCTAssertLessThan(median, 60, "median time to Mixxx and back")
+    }
+
     func testPlayOnTheIPadPlaysInMixxxAndMixxxLightsTheButton() {
         let status = app.descendants(matching: .any)["status"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))

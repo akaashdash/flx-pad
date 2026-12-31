@@ -32,6 +32,13 @@ struct ContentView: View {
     /// iPadOS 26 treats the top 32 points of every app as its window's title bar: two quick taps
     /// there shrink the app into a window, whatever is under them (measured on an iPad with
     /// 26.0.1; no setting of the app switches it off). So no control reaches into that strip.
+    static func timing(_ midi: MIDI) -> String {
+#if DEBUG
+        if MIDI.timesTouches { return " · answers " + midi.answers.map { String(format: "%.1f", $0 * 1000) }.joined(separator: " ") }
+#endif
+        return ""
+    }
+
     static let titleBar: CGFloat = {
         if #available(iOS 26, *) { return 28 }
         return 0
@@ -40,7 +47,8 @@ struct ContentView: View {
     var body: some View {
         HStack(spacing: 10) {
             DeckView(deck: 0)
-            MixerView(peers: midi.peers, mixxx: midi.mixxxAlive, profile: $profile).frame(width: 330)
+            MixerView(peers: midi.peers, mixxx: midi.mixxxAlive, timing: ContentView.timing(midi), profile: $profile)
+                .frame(width: 330)
             DeckView(deck: 1)
         }
         .padding(10)
@@ -237,6 +245,8 @@ extension FLX4.PadMode {
 struct MixerView: View {
     let peers: [String]
     let mixxx: Bool
+    /// Test only: how long the software took to answer each press, in milliseconds.
+    let timing: String
     @Binding var profile: Profile
 
     var body: some View {
@@ -319,7 +329,7 @@ struct MixerView: View {
     /// Whether Mixxx is there, then what carries the MIDI (Wi-Fi peer, computer or simulator bridge).
     private var status: String {
         if peers.isEmpty { return "○ Waiting for a connection…" }
-        return (mixxx ? "● Mixxx connected · " : "○ No Mixxx · ") + peers.joined(separator: ", ")
+        return (mixxx ? "● Mixxx connected · " : "○ No Mixxx · ") + peers.joined(separator: ", ") + timing
     }
 
     private func levelKnob(_ id: String, _ label: String, cc: UInt8) -> some View {

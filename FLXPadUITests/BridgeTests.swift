@@ -18,8 +18,10 @@ final class BridgeTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication()
         app.launchArguments = ["-profile", profile]
+        app.launchEnvironment["FLXPAD_LATCH_SHIFT"] = "1" // these tests tap SHIFT on and off; an iPad holds it
         app.launch()
-        let linked = NSPredicate(format: "label CONTAINS 'Simulator bridge'")
+        // "Mixxx connected" needs Mixxx's answer, through the bridge in the simulator or the cable on an iPad.
+        let linked = NSPredicate(format: "label CONTAINS 'Mixxx connected'")
         wait(for: [expectation(for: linked, evaluatedWith: app.staticTexts["status"])], timeout: 20)
         Thread.sleep(forTimeInterval: 1) // let Mixxx's position query be answered before moving faders
         let fader = control("d1.volume")

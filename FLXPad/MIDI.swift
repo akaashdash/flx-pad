@@ -42,6 +42,11 @@ final class MIDI: ObservableObject {
     static let timesTouches = ProcessInfo.processInfo.environment["FLXPAD_TOUCH_TIMING"] == "1"
     /// When the touch now being handled happened (seconds since boot); nil outside a touch.
     var touchTime: TimeInterval?
+    /// Test only (FLXPAD_TOUCH_TIMING=1): the button a touch last pressed and when, until the
+    /// software answers with that button's light; and how long each such answer took, from the
+    /// touch to its arrival back here. That is the whole way there and back.
+    private var awaited: (key: UInt16, touched: TimeInterval)?
+    @Published private(set) var answers: [TimeInterval] = []
     /// Test only: is shown every message sent, for the unit tests that press the app's own controls.
     var onSend: ((UInt8, UInt8, UInt8) -> Void)?
 #endif
@@ -77,7 +82,8 @@ final class MIDI: ObservableObject {
                     .assumingMemoryBound(to: UInt32.self)
                 words += UnsafeBufferPointer(start: start, count: Int(packet.pointee.wordCount))
             }
-            DispatchQueue.main.async { self?.handle(words) }
+            let arrived = ProcessInfo.processInfo.systemUptime
+            DispatchQueue.main.async { self?.handle(words, arrived) }
         }
         NotificationCenter.default.addObserver(
             forName: Notification.Name(MIDINetworkNotificationSessionDidChange), object: nil, queue: .main
@@ -91,8 +97,8 @@ final class MIDI: ObservableObject {
         }
     }
 
-    private func handle(_ words: [UInt32]) {
-        UMP.shortMessages(words).forEach { receive($0.0, $0.1, $0.2) }
+    private func handle(_ words: [UInt32], _ arrived: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        UMP.shortMessages(words).forEach { receive($0.0, $0.1, $0.2, arrived) }
         if sysex.feed(words).contains(FLX4.positionQuery) {
             // Mixxx repeats the query every 200 ms as a keep-alive. Answer only the first one after
             // a pause, or the app would keep overriding changes made in Mixxx.
@@ -138,10 +144,16 @@ final class MIDI: ObservableObject {
         return value.map { $0.takeRetainedValue() as String } ?? "MIDI device"
     }
 
-    private func receive(_ status: UInt8, _ data1: UInt8, _ data2: UInt8) {
+    private func receive(_ status: UInt8, _ data1: UInt8, _ data2: UInt8, _ arrived: TimeInterval) {
         var status = status, data2 = data2
         if status & 0xF0 == 0x80 { status |= 0x10; data2 = 0 } // note off = note on with velocity 0
         let key = ledKey(status, data1)
+#if DEBUG
+        if let (pressed, touched) = awaited, pressed == key {
+            awaited = nil
+            answers.append(arrived - touched)
+        }
+#endif
         guard values[key] != data2 else { return }
         values[key] = data2
         NotificationCenter.default.post(name: .ledChanged, object: key)
@@ -160,6 +172,7 @@ final class MIDI: ObservableObject {
 #if DEBUG
         onSend?(status, data1, data2)
         if let touchTime { link?.send(UMP.delay(ProcessInfo.processInfo.systemUptime - touchTime)) }
+        if MIDI.timesTouches, let touchTime, status & 0xF0 == 0x90, data2 > 0 { awaited = (ledKey(status, data1), touchTime) }
 #endif
         link?.send(word)
         withUnsafeMutablePointer(to: &list) { ptr in
