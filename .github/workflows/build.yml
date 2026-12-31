@@ -25,7 +25,7 @@ jobs:
 
       - name: Test the mappings
         run: |
-          node --test mappings/tests/
+          node --test mappings/tests/*.test.cjs
           python3 tools/build_mappings.py
           git diff --exit-code mappings/dist   # dist is what users install: it must be built from the sources
 

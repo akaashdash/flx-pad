@@ -6,7 +6,7 @@ Node and Mixxx 2.6.
 
 | Level | Command | Needs | Time |
 | --- | --- | --- | --- |
-| Mapping logic | `node --test mappings/tests/` | Node | seconds |
+| Mapping logic | `node --test mappings/tests/*.test.cjs` | Node | seconds |
 | The mappings in Mixxx | `uv run --no-project tools/test_all.py --jobs 6` | Mixxx, the Mac unlocked and left alone | about 26 minutes |
 | The app in the simulator | `uv run --no-project tools/test_all.py --app` (with the above) | an iPad simulator | adds about 15 minutes |
 | The app on a real iPad | `tools/test_on_ipad.sh <team id>` | an iPad on the cable | about 10 minutes |
