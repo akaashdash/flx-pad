@@ -853,6 +853,42 @@ def take_run_lock(alone: bool):
     return handle
 
 
+POPUP_SECONDS = 5  # an extra window this long is a question waiting for an answer
+
+
+def watch_windows() -> subprocess.Popen | None:
+    """Starts tools/windows.swift, which lists the extra windows of every Mixxx on screen."""
+    binary, source = ROOT / "build" / "windows", ROOT / "tools" / "windows.swift"
+    binary.parent.mkdir(exist_ok=True)
+    if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
+        if run("swiftc", "-O", str(source), "-o", str(binary)):
+            return None
+    return subprocess.Popen([str(binary)], stdout=subprocess.PIPE, text=True)
+
+
+def popups(watcher: subprocess.Popen | None) -> list[str]:
+    """The pop-ups a Mixxx showed for a while during the run: each one fails it."""
+    if watcher is None:
+        return ["the window watcher did not build"]
+    watcher.terminate()
+    seen: dict[tuple[str, str], list[int]] = {}
+    for line in watcher.stdout.read().splitlines():
+        second, pid, size = line.split()
+        seen.setdefault((pid, size), []).append(int(second))
+    found = []
+    for (pid, size), seconds in seen.items():
+        longest = run_length = 1
+        for before, after in zip(seconds, seconds[1:]):
+            run_length = run_length + 1 if after - before <= 2 else 1
+            longest = max(longest, run_length)
+        if longest >= POPUP_SECONDS:
+            start = time.strftime("%H:%M:%S", time.localtime(seconds[0]))
+            found.append(
+                f"a Mixxx showed a pop-up ({size}, process {pid}, from {start}, {longest}s)"
+            )
+    return found
+
+
 def mixxx_tests(
     mappings: list[str],
     app: bool,
@@ -885,7 +921,9 @@ def mixxx_tests(
         if own:
             run("sh", "tools/install_mappings.sh", "--chains")
         audio.make_tracks()
+        watcher = watch_windows()
         failed = mixxx_runs(mappings, tracks, app, only, serial, copies)
+        failed += popups(watcher)
         if screen_locked():
             failed.append("the screen was locked during the run, which fails checks")
         return failed
