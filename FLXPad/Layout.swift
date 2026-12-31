@@ -1,3 +1,4 @@
+import CoreAudioKit
 import SwiftUI
 import UIKit
 
@@ -6,6 +7,16 @@ struct FLXPadApp: App {
     var body: some Scene {
         WindowGroup { ContentView() }
     }
+}
+
+/// iPadOS's own screen with the "Advertise MIDI Service" switch: with it on, a computer can connect
+/// to the iPad as a Bluetooth MIDI device (on a Mac: Audio MIDI Setup > MIDI Studio > Bluetooth).
+struct BluetoothMIDI: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UINavigationController {
+        UINavigationController(rootViewController: CABTMIDILocalPeripheralViewController())
+    }
+
+    func updateUIViewController(_ controller: UINavigationController, context: Context) {}
 }
 
 /// Hosts one UIKit control; SwiftUI only does the layout.
@@ -248,6 +259,7 @@ struct MixerView: View {
     /// Test only: how long the software took to answer each press, in milliseconds.
     let timing: String
     @Binding var profile: Profile
+    @State private var bluetooth = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -256,6 +268,9 @@ struct MixerView: View {
                 .foregroundColor(mixxx ? .green : .orange)
                 .lineLimit(1)
                 .accessibilityIdentifier("status")
+                .contentShape(Rectangle())
+                .onTapGesture { bluetooth = true } // the status line opens iPadOS's Bluetooth MIDI switch
+                .sheet(isPresented: $bluetooth) { BluetoothMIDI() }
 
             Picker("Mapping", selection: $profile) {
                 ForEach(Profile.allCases, id: \.self) { Text($0.title).tag($0) }
