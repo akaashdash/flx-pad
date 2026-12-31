@@ -21,8 +21,11 @@ from mixxx import (
     stop,
 )
 
-WATCH = [["[Library]", "MoveRight"]] + [
-    [d.group, control] for d in DECKS for control in ("hotcue_9_position", "duration")
+WATCH = [["[Library]", "MoveRight"], ["[Library]", "MoveLeft"]] + [
+    [d.group, control]
+    for d in DECKS
+    for control in ("hotcue_9_position", "duration")
+    + tuple(f"hotcue_{n}_type" for n in range(1, 9))
 ]
 
 EVERY = {"built-in", "rekordbox", "extended"}
@@ -441,14 +444,170 @@ def cue_call_steps(m: Mixxx, mapping: str) -> None:
             (here, cues[1], playing),
         )
         stop(m)
-        hot_cue_mode(m, d)
-        with shift(m, d):
-            for pad in range(3):
-                m.press(d.shift_pad, pad, 0.6)
+        try:
+            save_and_delete(m, d, controls)
+        finally:
+            stop(m)
+            no_loop(m, d)
+            hot_cue_mode(m, d)
+            with shift(m, d):
+                for pad in range(8):
+                    if d.get(m, controls[pad]) >= 0:
+                        m.press(d.shift_pad, pad, 0.6)
         check(
             f"the stepping cues are deleted again {name}",
             all(d.get(m, c) < 0 for c in controls),
         )
+    to_hot_cue(m)
+
+
+def save_and_delete(m: Mixxx, d: Deck, controls: list[str]) -> None:
+    """rekordbox: SHIFT + CUE/LOOP CALL right saves the cue point or the running loop, here into
+    the first free hot cue, and SHIFT + CUE/LOOP CALL left deletes the cue just called up.
+    Hot cues 1 to 3 are set, and the deck is stopped."""
+    name = f"(deck {d.n})"
+    samples = d.get(m, "track_samples")
+
+    def cues() -> list[float]:
+        return [d.get(m, c) for c in controls]
+
+    def shifted(note: int) -> None:
+        with shift(m, d):
+            m.press(d.note, note, 0.6)
+
+    def types() -> list[float]:
+        return [d.get(m, f"hotcue_{n}_type") for n in range(1, 9)]
+
+    forward(m, d, 0.05)  # paused, away from the cue point and from every hot cue
+    before = cues()
+    shifted(0x3D)
+    check(
+        f"SHIFT+CALL right saves nothing on a deck paused away from its cue point {name}",
+        cues() == before,
+        (before, cues()),
+    )
+    m.press(d.note, 0x0C, 0.6)  # CUE on a paused deck sets the cue point: cue standby
+    here = position(m, d)
+    standby = abs(d.get(m, "cue_point") / samples - here) < 0.0005
+    shifted(0x3D)
+    after = cues()
+    check(
+        f"SHIFT+CALL right in cue standby saves the cue point as the first free hot cue {name}",
+        standby
+        and after[:3] == before[:3]
+        and abs(after[3] / samples - here) < 0.0005
+        and after[4:] == before[4:]
+        and d.get(m, "play") == 0,
+        (here, d.get(m, "cue_point") / samples, before, after),
+    )
+    m.press(d.note, PLAY, 0.6)
+    shifted(0x3D)
+    check(
+        f"SHIFT+CALL right saves nothing while playing without a loop {name}",
+        cues() == after and d.get(m, "play") == 1,
+        (after, cues()),
+    )
+    m.press(d.note, EXIT, 0.6)  # a 4 beat loop
+    shifted(0x3D)
+    looped = cues()
+    check(
+        f"SHIFT+CALL right during a loop saves the loop as the next free hot cue {name}",
+        d.get(m, "loop_enabled") == 1
+        and looped[:4] == after[:4]
+        and looped[4] == d.get(m, "loop_start_position")
+        and types()[3:5] == [1, 4]
+        and looped[5:] == after[5:],
+        (after, looped, types(), d.get(m, "loop_start_position")),
+    )
+    no_loop(m, d)
+    stop(m)
+
+    # Hot cue 2 was called up last, but the deck has played on since.
+    shifted(0x3E)
+    check(
+        f"SHIFT+CALL left deletes nothing once the deck has left the cue called up {name}",
+        cues() == looped,
+        (looped, cues()),
+    )
+    m.press(d.note, CUE_START, 0.6)
+    m.press(d.note, CALL_RIGHT, 0.7)  # calls up hot cue 1, the first after the start
+    called = abs(position(m, d) - looped[0] / samples) < 0.003
+    shifted(0x3E)
+    left = cues()
+    check(
+        f"SHIFT+CALL left deletes the hot cue just called up, and only that {name}",
+        called and left[0] < 0 and left[1:] == looped[1:] and d.get(m, "play") == 0,
+        (looped, left),
+    )
+    shifted(0x3E)
+    check(
+        f"and pressed again deletes nothing more {name}", cues() == left, (left, cues())
+    )
+
+    m.press(d.note, CUE_START, 0.6)
+    m.press(d.note, CALL_RIGHT, 0.7)  # calls up hot cue 2
+    forward(m, d, 0.02)
+    moved = position(m, d)
+    shifted(0x3E)
+    check(
+        f"SHIFT+CALL left keeps a hot cue the deck has moved away from {name}",
+        abs(moved - left[1] / samples) > 0.01 and cues() == left,
+        (left, moved, cues()),
+    )
+
+
+def fader_start(m: Mixxx, mapping: str) -> None:
+    """rekordbox: what the board sends when a channel fader or the crossfader moves with SHIFT
+    held. 9n 66 plays a paused deck from its cue point, 9n 52 sends a playing one back to it."""
+    for d in DECKS:
+        name = f"(deck {d.n})"
+        stop(m)
+        no_loop(m, d)
+        seek_middle(m, d)
+        m.press(d.note, 0x0C, 0.6)  # the cue point, here
+        cue = d.get(m, "cue_point") / d.get(m, "track_samples")
+        forward(m, d, 0.05)
+        hot_cue_mode(m, d)
+        away = position(m, d)
+
+        def fader(note: int) -> tuple[float, float]:
+            with shift(m, d):
+                m.press(d.note, note, 0.5)
+            return d.get(m, "play"), position(m, d)
+
+        check(
+            f"the cue point is set, and the deck waits somewhere else {name}",
+            abs(cue - position(m, d)) > 0.02 and d.get(m, "play") == 0,
+            (cue, away),
+        )
+        got = fader(0x52)
+        check(
+            f"fader back (9n 52) on a paused deck does nothing {name}",
+            got == (0, away),
+            (got, away),
+        )
+        got = fader(0x66)
+        check(
+            f"fader start (9n 66) plays from the cue point {name}",
+            got[0] == 1 and cue < got[1] < cue + 0.01,
+            (got, cue),
+        )
+        time.sleep(1.0)
+        before = position(m, d)
+        got = fader(0x66)
+        check(
+            f"fader start on a playing deck lets it play on {name}",
+            got[0] == 1 and before < got[1] < before + 0.01,
+            (got, before),
+        )
+        got = fader(0x52)
+        check(
+            f"fader back (9n 52) returns a playing deck to the cue point and pauses it {name}",
+            got[0] == 0 and abs(got[1] - cue) < 0.0005,
+            (got, cue),
+        )
+        other = (d.other.get(m, "play"), position(m, d.other))
+        check(f"the other deck is left alone {name}", other[0] == 0, other)
     to_hot_cue(m)
 
 
@@ -654,6 +813,8 @@ def beat_jump_sizes(m: Mixxx, mapping: str) -> None:
                 got,
             )
         for note, beats in ((0x3E, -32), (0x3D, 32)):
+            if mapping == "rekordbox":  # there they delete and save: cue_call_steps
+                break
             seek_middle(m, d)
             with shift(m, d):
                 got = jumped(d.note, note)
@@ -707,22 +868,66 @@ def shift_load_2(m: Mixxx, mapping: str) -> None:
 def shift_browse_press(m: Mixxx, mapping: str) -> None:
     stop(m)
     focus_library(m)
+    if mapping == "rekordbox":
+        browse_press_rekordbox(m)
+        return
     before = library_state(m)
     with shift(m):
         m.press(MIXER, 0x42, 0.8)
         after = library_state(m)
-        if mapping == "rekordbox":
-            m.press(MIXER, 0x42, 0.8)
-    if mapping == "rekordbox":  # as the plain press, like rekordbox
-        check(
-            "SHIFT+BROWSE press moves between the track list and the sidebar, and back",
-            after[:2] == before[:2]
-            and {before[2], after[2]} == {2, 3}
-            and library_state(m) == before,
-            (before, after, library_state(m)),
-        )
-    else:
-        check("SHIFT+BROWSE press changes nothing", after == before, (before, after))
+    check("SHIFT+BROWSE press changes nothing", after == before, (before, after))
+
+
+def browse_press_rekordbox(m: Mixxx) -> None:
+    """rekordbox: the press moves between the track list and the tree; from the tree it also
+    opens the folder there, or with SHIFT closes it, which in Mixxx are the right and left keys.
+    What the tree then shows cannot be read from here, only that the key was pressed."""
+    if m.get("[Library]", "focused_widget") != 3:
+        m.press(MIXER, 0x41, 0.8)
+    before = library_state(m)
+
+    def press(note: int) -> tuple[float, tuple[float, float]]:
+        """The focus afterwards, and whether the right and the left key went down meanwhile."""
+        keys = [0.0, 0.0]
+        for value in (0x7F, 0):
+            m.send(MIXER, note, value)
+            end = time.monotonic() + 0.5
+            while time.monotonic() < end:
+                for i, key in enumerate(("MoveRight", "MoveLeft")):
+                    keys[i] = max(keys[i], m.get("[Library]", key))
+                time.sleep(0.02)
+        return m.get("[Library]", "focused_widget"), (keys[0], keys[1])
+
+    got = [press(0x41), press(0x41)]
+    with shift(m):
+        got += [press(0x42), press(0x42)]
+    check(
+        "BROWSE press goes from the track list to the tree, and opens no folder on the way",
+        before[2] == 3 and got[0] == (2, (0, 0)),
+        (before, got),
+    )
+    check(
+        "BROWSE press in the tree opens the folder there (the right key) and goes to the track list",
+        got[1] == (3, (1, 0)),
+        got,
+    )
+    check(
+        "SHIFT+BROWSE press goes from the track list to the tree, and closes no folder on the way",
+        got[2] == (2, (0, 0)),
+        got,
+    )
+    check(
+        "SHIFT+BROWSE press in the tree closes the folder there (the left key) and goes to the track list",
+        got[3] == (3, (0, 1)),
+        got,
+    )
+    after = library_state(m)
+    check(
+        "the presses load nothing, keep the layout and release both keys",
+        after == before
+        and m.get("[Library]", "MoveRight") == m.get("[Library]", "MoveLeft") == 0,
+        (before, after),
+    )
 
 
 def shift_load_1_rekordbox(m: Mixxx, mapping: str) -> None:
@@ -794,6 +999,7 @@ SECTIONS = [
     ("extra_cue_call_steps", {"rekordbox"}, cue_call_steps),
     ("extra_cue_call_loop", {"built-in", "extended"}, cue_call_stored_loop),
     ("extra_sync_leader", {"rekordbox"}, sync_leader),
+    ("extra_fader_start", {"rekordbox"}, fader_start),
     ("extra_mode_buttons", EVERY, mode_effects),
     ("extra_hot_cue_banks", {"extended"}, hot_cue_banks),
     ("extra_hot_cue_one_bank", {"rekordbox"}, hot_cue_one_bank),

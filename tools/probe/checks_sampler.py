@@ -12,7 +12,16 @@ import board_checks as board
 from mixxx import DECKS, Deck, Mixxx, check, shift, stop
 
 # Pads 1-8 of each deck, the same in all three XMLs.
-SLOTS = {1: (1, 2, 3, 4, 9, 10, 11, 12), 2: (5, 6, 7, 8, 13, 14, 15, 16)}
+
+
+def slots(mapping: str, deck: int) -> tuple[int, ...]:
+    """The samplers a deck's eight pads play. rekordbox: 1-8 and 9-16, as on the FLX4 (manual
+    p.62). Mixxx's mapping and ElHanko's give each deck half of both rows."""
+    if mapping == "rekordbox":
+        return tuple(range(1, 9)) if deck == 1 else tuple(range(9, 17))
+    return (1, 2, 3, 4, 9, 10, 11, 12) if deck == 1 else (5, 6, 7, 8, 13, 14, 15, 16)
+
+
 MIXER, BROWSE_CC, BROWSE_TURN, BROWSE_PRESS = 0x96, 0xB6, 0x40, 0x41
 PAD, MODE = 0x30, 0x22
 UP, DOWN = 0x7F, 0x01
@@ -92,7 +101,7 @@ def empty_slot(m: Mixxx, d: Deck, i: int, group: str, mapping: str) -> None:
 
 
 def one_pad(m: Mixxx, d: Deck, i: int, mapping: str) -> None:
-    number = SLOTS[d.n][i]
+    number = slots(mapping, d.n)[i]
     group = sampler(number)
     name = f"(deck {d.n} pad {i + 1}, {group})"
     builtin = mapping == "built-in"
@@ -215,7 +224,7 @@ def pads(m: Mixxx, d: Deck, mapping: str) -> None:
         for i in range(8):
             one_pad(m, d, i, mapping)
     finally:
-        for i, number in enumerate(SLOTS[d.n]):
+        for i, number in enumerate(slots(mapping, d.n)):
             if m.get(sampler(number), "play"):
                 shifted_pad(m, d, i, 1.0)
         m.press(d.note, 0x20)

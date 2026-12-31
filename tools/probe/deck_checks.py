@@ -350,23 +350,57 @@ def loops(m: Mixxx, d: Deck, mapping: str) -> None:
     stop(m)
     if not d.get(m, "loop_enabled"):
         m.press(d.note, EXIT, 0.6)
-    for label, button, control, ticks in (
-        ("IN", SHIFT_IN, "loop_start_position", 62),
-        ("OUT", SHIFT_OUT, "loop_end_position", 66),
-    ):
-        before = d.get(m, control)
-        with shift(m, d):
+    # rekordbox adjusts with the plain button during a loop; with SHIFT it does nothing.
+    plain = mapping == "rekordbox"
+
+    def adjust(button: int, shifted: bool) -> None:
+        if shifted:
+            with shift(m, d):
+                m.press(d.note, button)
+        else:
             m.press(d.note, button)
+
+    def ends() -> tuple[float, float]:
+        return d.get(m, "loop_start_position"), d.get(m, "loop_end_position")
+
+    for label, button, shifted_button, end, ticks in (
+        ("IN", LOOP_IN, SHIFT_IN, 0, 62),
+        ("OUT", LOOP_OUT, SHIFT_OUT, 1, 66),
+    ):
+        if plain:
+            before = ends()
+            adjust(shifted_button, True)
+            for _ in range(8):
+                m.send(d.cc, 0x21, ticks, 0.03)
+            time.sleep(0.5)
+            check(
+                f"SHIFT+LOOP {label} in a loop does nothing: the jog moves neither end {name}",
+                ends() == before and d.get(m, "loop_enabled") == 1,
+                (before, ends()),
+            )
+        before = ends()
+        adjust(button if plain else shifted_button, not plain)
         for _ in range(8):
             m.send(d.cc, 0x21, ticks, 0.03)
         time.sleep(0.5)
+        now = ends()
         check(
-            f"SHIFT+LOOP {label} lets the jog move that end {name}",
-            d.get(m, control) != before,
-            (before, d.get(m, control)),
+            f"{'' if plain else 'SHIFT+'}LOOP {label} in a loop lets the jog move that end only {name}",
+            now[end] != before[end]
+            and now[1 - end] == before[1 - end]
+            and d.get(m, "loop_enabled") == 1,
+            (before, now),
         )
-        with shift(m, d):
-            m.press(d.note, button)
+        adjust(button if plain else shifted_button, not plain)
+        if plain:
+            for _ in range(8):
+                m.send(d.cc, 0x21, ticks, 0.03)
+            time.sleep(0.5)
+            check(
+                f"LOOP {label} pressed again gives the jog back {name}",
+                ends() == now and d.get(m, "loop_enabled") == 1,
+                (now, ends()),
+            )
 
     before = (d.get(m, "loop_enabled"), d.get(m, "play"))
     if mapping == "built-in":
@@ -406,21 +440,24 @@ def loops(m: Mixxx, d: Deck, mapping: str) -> None:
     if d.get(m, "loop_enabled"):
         m.press(d.note, EXIT, 0.6)
 
-    with shift(m, d):
-        for label, button, sign in (
-            ("back", SHIFT_LEFT, -1),
-            ("forward", SHIFT_RIGHT, 1),
-        ):
-            seek_middle(m, d)
-            before = position(m, d)
+    # rekordbox-style saves and deletes with these: checks_extra.py, cue_call_steps.
+    for label, button, sign in (
+        ("back", SHIFT_LEFT, -1),
+        ("forward", SHIFT_RIGHT, 1),
+    ):
+        if mapping == "rekordbox":
+            break
+        seek_middle(m, d)
+        before = position(m, d)
+        with shift(m, d):
             m.press(d.note, button, 0.6)
-            jumped = (position(m, d) - before) * sign
-            seconds = 32 * 60 / d.get(m, "file_bpm")
-            check(
-                f"SHIFT+CALL jumps 32 beats {label} {name}",
-                jumped > 0,
-                (round(jumped, 4), seconds),
-            )
+        jumped = (position(m, d) - before) * sign
+        seconds = 32 * 60 / d.get(m, "file_bpm")
+        check(
+            f"SHIFT+CALL jumps 32 beats {label} {name}",
+            jumped > 0,
+            (round(jumped, 4), seconds),
+        )
 
     m.press(d.note, 0x6D)  # beat loop mode
     seek_middle(m, d)
@@ -501,6 +538,7 @@ def hot_cues(m: Mixxx, d: Deck, mapping: str) -> None:
                 abs(position(m, d) - here) < 0.02,
                 (here, position(m, d)),
             )
+            stop(m)  # rekordbox-style plays on from a hot cue
         with shift(m, d):
             m.press(d.shift_pad, pad, 0.6)
         check(
@@ -541,8 +579,15 @@ def key_shift(m: Mixxx, d: Deck, mapping: str) -> None:
             (got, totals),
         )
     else:
-        check(f"SHIFT+KEY SHIFT pads do nothing {name}", got == [0] * 8, got)
+        # In rekordbox-style pads 7 and 8 move what the pads are set to, not the deck's key:
+        # one up and one down again here. checks_rekordbox_pads.py has the rest.
+        check(f"SHIFT+KEY SHIFT pads leave the key alone {name}", got == [0] * 8, got)
     m.press(d.pad, 0x70 + semitones.index(0), 0.4)
+    check(
+        f"KEY SHIFT ends at no shift {name}",
+        round(d.get(m, "pitch_adjust")) == 0,
+        d.get(m, "pitch_adjust"),
+    )
     m.press(d.note, 0x1B)
 
 
@@ -560,8 +605,7 @@ def keyboard(m: Mixxx, d: Deck, mapping: str) -> None:
     here = position(m, d)
     m.press(d.pad, cue)
     m.press(d.note, 0x69)
-    with shift(m, d):  # choose that cue for the keyboard
-        m.press(d.shift_pad, 0x40 + cue)
+    m.press(d.pad, 0x40 + cue)  # the first press chooses that cue for the keyboard
     semitones = [4, 5, 6, 7, 0, 1, 2, 3]
     got, landed = [], []
     for pad in [0, 1, 2, 3, 5, 6, 7, 4]:

@@ -1,4 +1,5 @@
-"""The rekordbox mapping's performance pads: KEYBOARD, hot cues, SHIFT + PAD FX and the pad mode buttons."""
+"""The rekordbox mapping's performance pads: KEYBOARD, hot cues, SHIFT + PAD FX, the pad mode
+buttons, and SHIFT + pads 7 and 8 in BEAT JUMP, KEY SHIFT and KEYBOARD."""
 
 import time
 
@@ -72,10 +73,20 @@ def clear_cues(m: Mixxx, d: Deck) -> None:
             shift_pad(m, d, pad)
 
 
+def reset_key_shift(m: Mixxx, d: Deck) -> None:
+    """KEY SHIFT pad 5 back to no shift, whatever SHIFT + pads 7 and 8 made of it."""
+    for _ in range(26):
+        m.press(d.pad, ZERO_PITCH)
+        shifted = round(d.get(m, "pitch_adjust"))
+        if not shifted:
+            break
+        shift_pad(m, d, 0x77 if shifted > 0 else 0x76, 0.2)
+
+
 def tidy(m: Mixxx, d: Deck) -> None:
     stop(m)
     clear_cues(m, d)
-    m.press(d.pad, ZERO_PITCH)
+    reset_key_shift(m, d)
 
 
 def store_eight(m: Mixxx, d: Deck) -> tuple[list[float], float]:
@@ -160,10 +171,11 @@ def keyboard_deck(m: Mixxx, d: Deck) -> None:
     )
 
     for number in range(8):
+        press_mode(m, d, KEYBOARD)  # SHIFT + HOT CUE: choose again
         before = state(m, d)
-        shift_pad(m, d, KEYBOARD_PAD + number)
+        m.press(d.pad, KEYBOARD_PAD + number, 0.5)
         check(
-            f"SHIFT+KEYBOARD pad {number + 1} chooses its hot cue without playing {name}",
+            f"after SHIFT+HOT CUE, KEYBOARD pad {number + 1} chooses its hot cue without playing {name}",
             state(m, d) == before,
             (before, state(m, d)),
         )
@@ -184,7 +196,38 @@ def keyboard_deck(m: Mixxx, d: Deck) -> None:
         keyboard_lights(d.pad),
     )
 
-    shift_pad(m, d, KEYBOARD_PAD + 1)
+    # SHIFT + pads: 1-6 nothing, 7 raises and 8 lowers the pitch of all eight.
+    before = state(m, d)
+    for pad in range(6):
+        shift_pad(m, d, KEYBOARD_PAD + pad, 0.2)
+    time.sleep(0.4)
+    after = state(m, d)
+    got = play_pad(2)
+    check(
+        f"SHIFT+KEYBOARD pads 1-6 neither choose nor delete a hot cue {name}",
+        after == before and plays(got, 7, 2),
+        (before, after, got),
+    )
+    pitches = []
+    try:
+        for presses in ((0x46,), (0x47, 0x47), (0x46,)):
+            for pad in presses:
+                shift_pad(m, d, pad, 0.3)
+            pitches.append([play_pad(pad)[1] for pad in (4, 0)])
+    finally:  # back to the default even if a pad stopped answering
+        for _ in range(26):
+            now = play_pad(4)[1]
+            if not now:
+                break
+            shift_pad(m, d, 0x47 if now > 0 else 0x46, 0.2)
+    check(
+        f"SHIFT+KEYBOARD pad 7 raises and pad 8 lowers what pads 5 and 1 play, a semitone a press {name}",
+        pitches == [[1, 5], [-1, 3], [0, 4]] and cues(m, d) == before[6],
+        pitches,
+    )
+
+    press_mode(m, d, KEYBOARD)
+    m.press(d.pad, KEYBOARD_PAD + 1, 0.5)
     m.press(d.note, PLAY, 0.6)
     m.press(d.pad, KEYBOARD_PAD + 4, 0.5)
     check(
@@ -196,8 +239,12 @@ def keyboard_deck(m: Mixxx, d: Deck) -> None:
     )
     stop(m)
 
+    # A pad without a hot cue: the first press sets one where the deck is, the next chooses it.
     mode(m, d)
     shift_pad(m, d, 7)
+    m.press(d.pad, 3, 0.5)  # play from cue 4 ...
+    stop(m)  # ... and stop a little after it, somewhere no cue is
+    here = position(m, d)
     press_mode(m, d, KEYBOARD)
     check(
         f"a KEYBOARD pad without a hot cue stays dark {name}",
@@ -206,23 +253,46 @@ def keyboard_deck(m: Mixxx, d: Deck) -> None:
     )
     before = state(m, d)
     m.press(d.pad, KEYBOARD_PAD + 7, 0.5)
-    m.press(d.pad, KEYBOARD_PAD, 0.5)
+    after = state(m, d)
     check(
-        f"an empty KEYBOARD pad chooses nothing {name}",
-        state(m, d) == before,
-        (before, state(m, d)),
+        f"a KEYBOARD pad without a hot cue sets one where the deck is, and plays nothing {name}",
+        after[1:6] == before[1:6]
+        and after[6][:7] == before[6][:7]
+        # With quantize on, Mixxx puts the cue on the nearest beat and the paused deck with it.
+        and abs(after[6][7] - here) < 0.003
+        and abs(after[0] - after[6][7]) < 0.0002
+        and places[3] < here < places[4]
+        and all(keyboard_lights(d.pad)),
+        (here, before, after),
     )
-    shift_pad(m, d, KEYBOARD_PAD + 7)
+    places[7] = cue(m, d, 8)
+    got = play_pad(0)
+    check(
+        f"setting it has not chosen it: the next press only chooses {name}",
+        got[0] == got[2] == position(m, d)
+        and round(got[1]) == 0
+        and state(m, d) == after,
+        (got, after, state(m, d)),
+    )
     got = play_pad(2)
     check(
-        f"SHIFT+pad with no hot cue keeps the earlier choice {name}",
+        f"and the press after that plays the cue chosen, the first one {name}",
         plays(got, 0, 2),
+        got,
+    )
+    press_mode(m, d, KEYBOARD)
+    m.press(d.pad, KEYBOARD_PAD + 7, 0.5)
+    got = play_pad(2)
+    check(
+        f"pressed again, the new hot cue is chosen and played {name}",
+        plays(got, 7, 2),
         got,
     )
 
     mode(m, d)
     m.press(d.pad, ZERO_PITCH)
     m.press(d.pad, 6, 0.5)  # go and wait somewhere else than the chosen cue
+    stop(m)
     before = state(m, d)
     for pad in range(8):
         m.press(d.pad, KEYBOARD_PAD + pad, 0.2)
@@ -233,6 +303,15 @@ def keyboard_deck(m: Mixxx, d: Deck) -> None:
         state(m, d) == before,
         (before, state(m, d)),
     )
+    press_mode(m, d, KEYBOARD)
+    m.press(d.pad, KEYBOARD_PAD, 0.4)
+    got = play_pad(4)
+    check(
+        f"nor did SHIFT+pads 7 and 8 move the KEYBOARD pitches from outside the mode {name}",
+        plays(got, 0, 4),
+        got,
+    )
+    mode(m, d)
 
 
 # HOT CUE
@@ -268,18 +347,18 @@ def hot_cue_deck(m: Mixxx, d: Deck) -> None:
         with held(m, d.pad, pad, 0.6):
             during, playing = position(m, d), d.get(m, "play")
         check(
-            f"stopped, HOT CUE pad {pad + 1} plays from its cue while held {name}",
+            f"stopped, HOT CUE pad {pad + 1} starts playing from its cue {name}",
             playing == 1 and start < during < start + close,
             (start, during, playing),
         )
+        time.sleep(0.3)
         check(
-            f"releasing HOT CUE pad {pad + 1} stops and returns to the cue {name}",
-            d.get(m, "play") == 0 and abs(position(m, d) - start) < close,
-            (start, position(m, d), d.get(m, "play")),
+            f"after the release HOT CUE pad {pad + 1} plays on {name}",
+            d.get(m, "play") == 1 and during < position(m, d) < start + 2 * close,
+            (start, during, position(m, d), d.get(m, "play")),
         )
 
-        m.press(d.pad, (pad + 4) % 8, 0.5)
-        m.press(d.note, PLAY, 0.6)
+        m.press(d.pad, (pad + 4) % 8, 0.5)  # still playing, from another cue
         m.press(d.pad, pad, 0.5)
         check(
             f"playing, HOT CUE pad {pad + 1} jumps to its cue and keeps playing {name}",
@@ -369,9 +448,10 @@ def mode_buttons_deck(m: Mixxx, d: Deck) -> None:
     m.press(d.pad, 0, 0.6)
     check(
         f"back in HOT CUE mode the pads work again {name}",
-        abs(position(m, d) - first) < 0.003,
+        first < position(m, d) < first + 0.01 and d.get(m, "play") == 1,
         (first, position(m, d)),
     )
+    stop(m)
     hot_cue_one_bank(m, d, first)
 
 
@@ -386,10 +466,11 @@ def hot_cue_one_bank(m: Mixxx, d: Deck, first: float) -> None:
     check(
         f"HOT CUE pressed again leaves pad 1 on cue 1 {name}",
         lit > 0
-        and abs(position(m, d) - first) < 0.003
+        and first < position(m, d) < first + 0.01
         and all(cue(m, d, number) < 0 for number in (9, 17, 25)),
         (lit, first, position(m, d), [cue(m, d, n) for n in (9, 17, 25)]),
     )
+    stop(m)
 
 
 # SHIFT + PAD FX
@@ -550,20 +631,174 @@ def pad_fx_deck(m: Mixxx, d: Deck) -> None:
 # SHIFT + BEAT JUMP
 
 
+def beats_jumped(m: Mixxx, d: Deck, pad: int) -> float:
+    before = position(m, d)
+    m.press(d.pad, 0x20 + pad, 0.5)
+    seconds = (position(m, d) - before) * d.get(m, "duration")
+    return round(seconds * d.get(m, "file_bpm") / 60, 2)
+
+
 def shift_beat_jump_deck(m: Mixxx, d: Deck) -> None:
-    """A real FLX4 sends these; the mapping binds none of them."""
+    """SHIFT + pad 7 makes the jumps of all eight pads smaller, SHIFT + pad 8 larger."""
+    name = f"(deck {d.n})"
     stop(m)
     seek_middle(m, d)
     press_mode(m, d, BEAT_JUMP)
     before = state(m, d)
-    for pad in range(0x20, 0x28):
+    for pad in range(0x20, 0x26):
         shift_pad(m, d, pad, 0.3)
     time.sleep(0.4)
     check(
-        f"SHIFT+BEAT JUMP pads 1-8 change nothing (deck {d.n})",
+        f"SHIFT+BEAT JUMP pads 1-6 change nothing {name}",
         state(m, d) == before,
         (before, state(m, d)),
     )
+    got, moved = {}, True
+    try:
+        got["default"] = [beats_jumped(m, d, pad) for pad in range(8)]
+        before = state(m, d)
+        shift_pad(m, d, 0x27)
+        moved = state(m, d) != before
+        got["doubled"] = [beats_jumped(m, d, pad) for pad in range(8)]
+        shift_pad(m, d, 0x26)
+        shift_pad(m, d, 0x26)
+        got["halved"] = [beats_jumped(m, d, pad) for pad in range(8)]
+        other = [beats_jumped(m, d.other, pad) for pad in (0, 1)]
+        for _ in range(5):
+            shift_pad(m, d, 0x26, 0.2)
+        got["smallest"] = [beats_jumped(m, d, pad) for pad in range(8)]
+        for _ in range(10):
+            shift_pad(m, d, 0x27, 0.2)
+        got["largest"] = [beats_jumped(m, d, pad) for pad in (1, 0, 3, 2, 5, 4)]
+    finally:  # back to 1, 2, 4 and 8 beats, by what pad 2 does
+        for _ in range(12):
+            size = beats_jumped(m, d, 1)
+            m.press(d.pad, 0x20, 0.3)
+            if abs(size - 1) < 0.1:
+                break
+            shift_pad(m, d, 0x26 if size > 1 else 0x27, 0.2)
+
+    def sizes(first: float, count: int = 4) -> list[float]:
+        return [sign * first * 2**i for i in range(count) for sign in (-1, 1)]
+
+    def close(found: list[float], wanted: list[float]) -> bool:
+        return len(found) == len(wanted) and all(
+            abs(f - w) < 0.1 for f, w in zip(found, wanted)
+        )
+
+    check(
+        f"SHIFT+BEAT JUMP pads 7 and 8 themselves move nothing {name}",
+        not moved,
+        (before, moved),
+    )
+    check(
+        f"BEAT JUMP pads jump 1, 2, 4 and 8 beats {name}",
+        close(got["default"], sizes(1)),
+        got,
+    )
+    check(
+        f"SHIFT+BEAT JUMP pad 8 doubles all four sizes {name}",
+        close(got["doubled"], sizes(2)),
+        got,
+    )
+    check(
+        f"SHIFT+BEAT JUMP pad 7 halves them, twice here {name}",
+        close(got["halved"], sizes(0.5)),
+        got,
+    )
+    check(
+        f"the other deck keeps its own sizes {name}",
+        close(other, [-1, 1]),
+        other,
+    )
+    check(
+        f"the smallest sizes are 1/8 to 1 beat, however often pad 7 is pressed {name}",
+        close(got["smallest"], sizes(0.125)),
+        got,
+    )
+    check(
+        f"the largest are 16 to 128 beats, however often pad 8 is pressed {name}",
+        close(got.get("largest", []), [16, -16, 32, -32, 64, -64]),
+        got,
+    )
+    check(
+        f"the sizes are back at 1, 2, 4 and 8 beats {name}",
+        close([beats_jumped(m, d, pad) for pad in (1, 0, 7, 6)], [1, -1, 8, -8]),
+    )
+
+
+# SHIFT + KEY SHIFT
+
+
+def shift_key_shift_deck(m: Mixxx, d: Deck) -> None:
+    """SHIFT + pad 7 raises and SHIFT + pad 8 lowers what the eight pads are set to."""
+    name = f"(deck {d.n})"
+    stop(m)
+    press_mode(m, d, KEY_SHIFT)
+
+    def pitches() -> list[int]:
+        found = []
+        for pad in range(8):
+            m.press(d.pad, 0x70 + pad, 0.3)
+            found.append(round(d.get(m, "pitch_adjust")))
+        return found
+
+    def lit() -> list[int]:
+        return [pad for pad in range(8) if m.led(d.pad, 0x70 + pad)]
+
+    got = {}
+    try:
+        m.press(d.pad, 0x76, 0.3)  # +2
+        before = state(m, d)
+        for pad in range(6):
+            shift_pad(m, d, 0x70 + pad, 0.2)
+        got["pads 1-6"] = state(m, d) == before and lit() == [6]
+        shift_pad(m, d, 0x76)
+        got["key kept"] = (state(m, d) == before, lit())
+        got["up"] = pitches()
+        shift_pad(m, d, 0x77)
+        shift_pad(m, d, 0x77)
+        got["down"] = pitches()
+        got["other deck"] = d.other.get(m, "pitch_adjust")
+        for _ in range(14):
+            shift_pad(m, d, 0x76, 0.15)
+        got["highest"] = pitches()
+        for _ in range(20):
+            shift_pad(m, d, 0x77, 0.15)
+        got["lowest"] = pitches()
+    finally:
+        reset_key_shift(m, d)
+    check(
+        f"SHIFT+KEY SHIFT pads 1-6 change nothing {name}",
+        got.get("pads 1-6"),
+        got,
+    )
+    check(
+        f"SHIFT+KEY SHIFT pad 7 keeps the deck's key and moves the light to the pad now set to it {name}",
+        got.get("key kept") == (True, [5]),
+        got,
+    )
+    check(
+        f"SHIFT+KEY SHIFT pad 7 raises every pad by a semitone {name}",
+        got.get("up") == [s + 1 for s in SEMITONES],
+        got,
+    )
+    check(
+        f"SHIFT+KEY SHIFT pad 8 lowers every pad by a semitone, twice here {name}",
+        got.get("down") == [s - 1 for s in SEMITONES] and got["other deck"] == 0,
+        got,
+    )
+    check(
+        f"the pads go no higher than +12 and no lower than -12 {name}",
+        got.get("highest") == [s + 5 for s in SEMITONES]
+        and got.get("lowest") == [s - 12 for s in SEMITONES],
+        got,
+    )
+    check(
+        f"KEY SHIFT is back at {SEMITONES} {name}",
+        pitches() == SEMITONES,
+    )
+    m.press(d.pad, ZERO_PITCH)
 
 
 def on_both_decks(function):
@@ -585,6 +820,7 @@ SECTIONS = [
     ("rekordbox_mode_buttons", {"rekordbox"}, on_both_decks(mode_buttons_deck)),
     ("rekordbox_shift_pad_fx", {"rekordbox"}, on_both_decks(pad_fx_deck)),
     ("rekordbox_shift_beat_jump", {"rekordbox"}, on_both_decks(shift_beat_jump_deck)),
+    ("rekordbox_shift_key_shift", {"rekordbox"}, on_both_decks(shift_key_shift_deck)),
 ]
 
 WATCH = [[d.group, "duration"] for d in DECKS] + [

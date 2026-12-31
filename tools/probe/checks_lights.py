@@ -316,15 +316,27 @@ def loop_buttons(m: Mixxx, d: Deck, mapping: str) -> None:
         )
 
     looping("in a loop")
-    if not built_in:
+    # rekordbox adjusts a running loop with the plain buttons, and SHIFT + IN or OUT do nothing.
+    plain = mapping == "rekordbox"
+    if mapping == "extended":
         m.press(d.note, LOOP_OUT, 0.8)  # moves the end of the running loop
         looping("LOOP OUT again in the loop")
+    if plain:
+        shifted_press(m, d, d.note, SHIFT_IN, 0.7)
+        shifted_press(m, d, d.note, SHIFT_OUT, 0.7)
+        looping("after SHIFT+LOOP IN and OUT, which do nothing")
+
+    def adjust(button: int, wait: float) -> None:
+        if plain:
+            m.press(d.note, button, wait)
+        else:
+            shifted_press(m, d, d.note, button, wait)
 
     for label, button, blink, off in (
-        ("IN", SHIFT_IN, ins, outs),
-        ("OUT", SHIFT_OUT, outs, ins),
+        ("IN", LOOP_IN if plain else SHIFT_IN, ins, outs),
+        ("OUT", LOOP_OUT if plain else SHIFT_OUT, outs, ins),
     ):
-        shifted_press(m, d, d.note, button, 0.7)
+        adjust(button, 0.7)
         seen = sample(m, lights)
         check(
             f"adjusting loop {label}: its lights blink, the other end's are dark {name}",
@@ -336,10 +348,10 @@ def loop_buttons(m: Mixxx, d: Deck, mapping: str) -> None:
             all_are(seen, exits, {ON}),
             seen,
         )
-        shifted_press(m, d, d.note, button, 0.7)
+        adjust(button, 0.7)
         looping(f"after leaving loop {label} adjust")
 
-    shifted_press(m, d, d.note, SHIFT_IN, 0.3)
+    adjust(LOOP_IN if plain else SHIFT_IN, 0.3)
     time.sleep(5.5)
     seen = sample(m, lights)
     if built_in:
@@ -671,10 +683,27 @@ def key_shift_pads(m: Mixxx, d: Deck, mapping: str) -> None:
             m.press(d.pad, 0x70 + pad, 0.5)
             one = [ON if j == pad else 0 for j in range(8)]
             shows(f"pad {pad + 1}", semitones, one)
+            if mapping == "rekordbox" and pad > 5:
+                continue  # there SHIFT + pads 7 and 8 move what the pads are set to
             shifted_press(m, d, d.shift_pad, 0x70 + pad)
             shows(f"SHIFT+pad {pad + 1}, unchanged", semitones, one)
         m.press(d.pad, 0x74, 0.5)
         shows("zero again", 0, [ON if j == 4 else 0 for j in range(8)])
+        if mapping == "rekordbox":
+            # The light is on the pad set to the deck's key, and that moves with the pads.
+            shifted_press(m, d, d.shift_pad, 0x76)
+            shows("SHIFT+pad 7: the pads are +1 to +8, none the deck's key", 0, [0] * 8)
+            shifted_press(m, d, d.shift_pad, 0x77)
+            shifted_press(m, d, d.shift_pad, 0x77)
+            shows(
+                "SHIFT+pad 8 twice: pad 6 is now the deck's key",
+                0,
+                [ON if j == 5 else 0 for j in range(8)],
+            )
+            shifted_press(m, d, d.shift_pad, 0x76)
+            shows(
+                "SHIFT+pad 7: pad 5 again", 0, [ON if j == 4 else 0 for j in range(8)]
+            )
     check(
         f"the other deck's KEY SHIFT lights do not change {name}",
         (row(m, d.other.pad, 0x70), row(m, d.other.shift_pad, 0x70)) == other,
@@ -704,11 +733,32 @@ def keyboard_pads(m: Mixxx, d: Deck, mapping: str) -> None:
         lit() == (cues, cues),
         lit(),
     )
-    shifted_press(m, d, d.shift_pad, 0x41)
-    check(
-        f"choosing an empty pad changes no light {name}", lit() == (cues, cues), lit()
-    )
-    shifted_press(m, d, d.shift_pad, 0x40)
+    if mapping == "rekordbox":
+        # SHIFT + pads choose nothing; the first plain press chooses, and an empty pad first
+        # sets its hot cue.
+        for pad in range(6):
+            shifted_press(m, d, d.shift_pad, 0x40 + pad, 0.2)
+        check(
+            f"SHIFT+KEYBOARD pads 1-6 change no light {name}",
+            lit() == (cues, cues),
+            lit(),
+        )
+        m.press(d.pad, 0x41, 0.5)
+        cues[1] = ON
+        check(
+            f"an empty KEYBOARD pad sets its hot cue and lights, on both layers {name}",
+            d.get(m, "hotcue_2_position") >= 0 and lit() == (cues, cues),
+            lit(),
+        )
+        m.press(d.pad, 0x40, 0.5)
+    else:
+        shifted_press(m, d, d.shift_pad, 0x41)
+        check(
+            f"choosing an empty pad changes no light {name}",
+            lit() == (cues, cues),
+            lit(),
+        )
+        shifted_press(m, d, d.shift_pad, 0x40)
     check(
         f"with a cue chosen all eight pads are lit, SHIFT still the cues {name}",
         lit() == ([ON] * 8, cues),

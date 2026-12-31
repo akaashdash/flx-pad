@@ -70,10 +70,10 @@ FLXPadProbe.dump = function(_channel, _control, value) {
         engine.setValue(deck, "playposition", ((value - 10) % 4) / 4);
         return;
     }
-    if (value >= 41 && value <= 56) {
-        const sampler = value - 40;
-        const deck = [1, 2, 3, 4, 9, 10, 11, 12].indexOf(sampler) >= 0 ? 1 : 2;
-        engine.setValue("[Sampler" + sampler + "]", "CloneFromDeck", deck);
+    if ((value >= 41 && value <= 56) || (value >= 61 && value <= 76)) {
+        // 41-56: deck 1 into sampler 1-16. 61-76: deck 2.
+        const deck = value < 60 ? 1 : 2;
+        engine.setValue("[Sampler" + (value - 20 - 20 * deck) + "]", "CloneFromDeck", deck);
         return;
     }
     if (value === 21 || value === 22) {

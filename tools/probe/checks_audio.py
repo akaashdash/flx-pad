@@ -427,9 +427,35 @@ def key_shift(m: Mixxx, mapping: str) -> None:
     with Take(m, audio.TONE) as take:
         time.sleep(0.5)
         times = pad_pitches(m, take, [0x70 + pad for pad in range(8)], held=False)
+        if mapping == "rekordbox":
+            moved = moved_pads(m, take, 0x70, held=False)
     m.press(PADS, 0x70 + expected.index(0))
     m.press(DECK, 0x1B)
     check_semitones("KEY SHIFT pads move the heard pitch", take, times, expected)
+    if mapping == "rekordbox":
+        check_semitones(
+            "SHIFT+KEY SHIFT pad 7 raises and pad 8 lowers what pads 5 and 1 are heard at",
+            take,
+            moved,
+            [1, 5, -1, 3],
+        )
+
+
+def moved_pads(m: Mixxx, take: Take, first: int, held: bool) -> list[float]:
+    """rekordbox-style: SHIFT + pad 7, pads 5 and 1, SHIFT + pad 8 twice, the same pads, and
+    SHIFT + pad 7 to end where it began."""
+
+    def shifted(pad: int, times: int = 1) -> None:
+        with shift(m, D):
+            for _ in range(times):
+                m.press(SHIFT_PADS, first + pad, 0.2)
+
+    do(lambda: shifted(6))
+    times = pad_pitches(m, take, [first + 4, first], held)
+    do(lambda: shifted(7, 2))
+    times += pad_pitches(m, take, [first + 4, first], held)
+    do(lambda: shifted(6))
+    return times
 
 
 def keyboard(m: Mixxx, mapping: str) -> None:
@@ -439,11 +465,11 @@ def keyboard(m: Mixxx, mapping: str) -> None:
     m.press(DECK, 0x1B)
     m.press(PADS, 0x00)  # a hot cue in the tone region for the keyboard to play
     m.press(DECK, 0x69)
-    with shift(m, D):
-        m.press(SHIFT_PADS, 0x40)
+    m.press(PADS, 0x40)  # the first press chooses that hot cue
     with Take(m, audio.TONE) as take:
         time.sleep(0.5)
         times = pad_pitches(m, take, [0x40 + pad for pad in range(8)], held=True)
+        moved = moved_pads(m, take, 0x40, held=True)
     m.press(DECK, 0x1B)
     with shift(m, D):
         m.press(SHIFT_PADS, 0x00, 0.6)
@@ -451,6 +477,63 @@ def keyboard(m: Mixxx, mapping: str) -> None:
     m.press(PADS, 0x74)
     m.press(DECK, 0x1B)
     check_semitones("KEYBOARD pads play the heard pitch", take, times, expected)
+    check_semitones(
+        "SHIFT+KEYBOARD pad 7 raises and pad 8 lowers what pads 5 and 1 are heard at",
+        take,
+        moved,
+        [1, 5, -1, 3],
+    )
+
+
+def starts(m: Mixxx, mapping: str) -> None:
+    """rekordbox-style: a hot cue pad starts a paused deck, and so does fader start."""
+    neutral(m)
+    seek(m, audio.TONE)
+    m.press(DECK, 0x1B)
+    m.press(DECK, 0x0C)  # the cue point, for fader start
+    m.press(PADS, 0x00)  # and a hot cue, both where the tone begins
+    heard = {}
+
+    def listen(name: str) -> None:
+        time.sleep(0.3)
+        heard[name] = take.now()
+        time.sleep(0.5)
+
+    def fader(note: int) -> None:
+        with shift(m, D):
+            m.press(DECK, note, 0.1)
+
+    with Take(m, audio.TONE) as take:
+        listen("playing")
+        m.press(DECK, PLAY, 0.1)
+        listen("paused")
+        do(lambda: m.press(PADS, 0x00, 0.1))
+        listen("hot cue")
+        m.press(DECK, PLAY, 0.1)
+        listen("paused again")
+        do(lambda: fader(0x66))
+        listen("fader start")
+        do(lambda: fader(0x52))
+        listen("fader back")
+    with shift(m, D):
+        m.press(SHIFT_PADS, 0x00, 0.6)
+    got = {
+        name: round(take.tone(t, t + 0.4, audio.TONE_HZ), 1)
+        for name, t in heard.items()
+    }
+    loud, quiet = got["playing"] - 3, got["playing"] - 40
+    check(
+        "a HOT CUE pad on a paused deck is heard, and still after the pad is released",
+        got["paused"] < quiet and got["hot cue"] > loud,
+        got,
+    )
+    check(
+        "fader start (SHIFT + fader up) is heard, and fader back is silence again",
+        got["paused again"] < quiet
+        and got["fader start"] > loud
+        and got["fader back"] < quiet,
+        got,
+    )
 
 
 # Loops, reverse, scratching
@@ -874,6 +957,7 @@ SECTIONS = [
     ("audio_tempo", ALL, tempo),
     ("audio_key_shift", ALL, key_shift),
     ("audio_keyboard", {"rekordbox"}, keyboard),
+    ("audio_starts", {"rekordbox"}, starts),
     ("audio_loops", ALL, loops),
     (
         "audio_reverse",

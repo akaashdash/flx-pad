@@ -30,7 +30,7 @@ from checks_audio import (
     do,
     neutral,
 )
-from checks_sampler import SLOTS
+from checks_sampler import slots
 from mixxx import Mixxx, check, note, shift
 
 AUDIO = True
@@ -434,7 +434,12 @@ def beat_effects(m: Mixxx, mapping: str) -> None:
         (heard, len(names)),
     )
     note(f"Beat FX (deck {D.n}), dB differing from dry (on, after off)", changes)
-    check(f"effects do not clip the main mix (deck {D.n})", peak < 0.999, peak)
+    loud = [name for name, values in changes.items() if max(values[:2]) > AUDIBLE_DB]
+    check(
+        f"with every effect heard in turn, none clips the main mix (deck {D.n})",
+        len(loud) == len(names) and peak < 0.999,
+        (peak, len(loud), len(names)),
+    )
 
 
 # Extended's Beat FX presets by position (0 is 01_), and the type each belongs to.
@@ -569,8 +574,25 @@ def smart_cfx_sound(m: Mixxx, mapping: str) -> None:
 def sampler_sound(m: Mixxx, mapping: str) -> None:
     """Every sampler pad plays its sampler into the main mix, holding the card's first bursts."""
     neutral(m)
-    for number in SLOTS[D.n]:  # the samplers this deck's pads play
-        m.send(0x9D, 0, 40 + number, 0.3)
+    mine = slots(mapping, D.n)  # the samplers this deck's pads play
+    for number in mine:
+        m.send(
+            0x9D, 0, 20 + 20 * D.n + number, 0.3
+        )  # the probe copies this deck into it
+    loaded = [n for n in range(1, 17) if m.get(f"[Sampler{n}]", "track_loaded")]
+    check(
+        f"the probe loaded this deck's samplers and no other (deck {D.n})",
+        loaded == sorted(mine),
+        (loaded, mine),
+    )
+    lit = [
+        m.led(status, 0x30 + pad) for status in (PADS, SHIFT_PADS) for pad in range(8)
+    ]
+    check(
+        f"the pads of the loaded samplers are lit, plain and with SHIFT (deck {D.n})",
+        all(lit),
+        lit,
+    )
     time.sleep(1.5)
     m.press(DECK, 0x22)
     before = audio.recordings()
@@ -579,13 +601,15 @@ def sampler_sound(m: Mixxx, mapping: str) -> None:
     while m.get("[Recording]", "status") != 2 and time.monotonic() < deadline:
         time.sleep(0.01)
     start = time.monotonic()
-    presses = []
+    presses, playing = [], []
     for pad in range(8):
         time.sleep(0.4)
         presses.append(time.monotonic() - start)
         do(lambda p=pad: m.send(PADS, 0x30 + p, 0x7F, 0.05))
         do(lambda p=pad: m.send(PADS, 0x30 + p, 0, 0.0))
-        time.sleep(0.7)
+        time.sleep(0.5)
+        playing.append([n for n in range(1, 17) if m.get(f"[Sampler{n}]", "play")])
+        time.sleep(0.2)
         with shift(m, D):
             do(lambda p=pad: m.press(SHIFT_PADS, 0x30 + p, 0.1))
     time.sleep(0.4)
@@ -610,9 +634,9 @@ def sampler_sound(m: Mixxx, mapping: str) -> None:
         span = next((s for s in spans if abs(s[0] - due) < 0.25), None)
         length = round(span[1] - span[0], 2) if span else None
         check(
-            f"sampler pad {pad + 1} (deck {D.n}) plays, and SHIFT+pad stops it",
-            length is not None and 0.3 < length < 1.2,
-            (length, len(spans)),
+            f"sampler pad {pad + 1} (deck {D.n}) plays sampler {mine[pad]}, and SHIFT+pad stops it",
+            length is not None and 0.3 < length < 1.2 and playing[pad] == [mine[pad]],
+            (length, len(spans), playing[pad]),
         )
 
 
