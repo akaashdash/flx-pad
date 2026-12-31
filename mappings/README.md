@@ -121,9 +121,7 @@ headphone output). The checks close and reopen Mixxx, and restore its settings.
 
 ## Shift functions that differ from rekordbox
 
-The "Here" entries were checked in Mixxx, except SHIFT + LOAD on deck 2 and in Built-in, which come
-from reading the mapping, and rekordbox-style's SHIFT + PLAY and SHIFT + LOAD, whose checks in
-`tools/probe` were written with the change and have to be run. Do not rely on them when moving to
+The "Here" entries were checked in Mixxx by `tools/probe`. Do not rely on them when moving to
 rekordbox.
 
 | Control | rekordbox | Here |

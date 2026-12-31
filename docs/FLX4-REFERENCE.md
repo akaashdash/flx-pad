@@ -352,6 +352,10 @@ Quoted as printed; none of them was resolved by guessing.
 
 ## 9. Differences
 
+The tables below are as they were found. Since then these were changed as recommended, so their
+"what we do" no longer holds: A1-A9, A15, A16, B1-B6, B13-B17, B19-B22. `mappings/README.md`
+says what the mapping does now.
+
 Layout stays as it is in every recommendation: same controls, same places. "Limit" means the
 difference cannot be removed without a new control, so it should be written down for the user
 instead.
