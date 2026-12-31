@@ -27,9 +27,9 @@ On first launch, allow access to the **local network** (otherwise no MIDI gets t
 
 ## Connect the iPad to a Mac
 
-Not yet tested on a device.
-
-- **USB cable (preferred):** plug in the iPad, open **Audio MIDI Setup** and click **Enable** under the iPad.
+- **USB cable (preferred, tested on an iPad Air with iPadOS 26):** plug in the iPad, open FLX-Pad on it, then on the Mac
+  open **Audio MIDI Setup**, choose **Window → Show Audio Devices** and click **Enable** under the iPad.
+  Mixxx then lists the controller as `iPad`; `tools/link_ipad.py` selects a mapping for it and opens Mixxx.
 - **Wi-Fi:** in Audio MIDI Setup, open **Window → Show MIDI Studio → Network**, then connect to the iPad.
 
 ## Mix with Mixxx (free)
