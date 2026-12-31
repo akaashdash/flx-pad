@@ -13,7 +13,7 @@ Node and Mixxx 2.6.
 | The cable | `tools/test_cable.sh <team id> <device id>` | the iPad enabled in Audio MIDI Setup | 3 minutes |
 | The iPad into Mixxx | `tools/test_cable_mixxx.sh <team id> <device id>` | the same | 6 minutes |
 
-GitHub runs the first level and the app's unit tests on every push (`.github/workflows/build.yml`);
+GitHub runs the first level and the app's unit tests on every push (`.github/workflows/test.yml`);
 the others need a screen, Mixxx or an iPad.
 
 ## The mappings in Mixxx

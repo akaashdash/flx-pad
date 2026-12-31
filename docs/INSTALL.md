@@ -1,83 +1,63 @@
 # Putting FLX-Pad on an iPad
 
-FLX-Pad is not in the App Store. Every way below is free and signs the app with your own Apple ID,
+FLX-Pad is not in the App Store. You build it on your own Mac with Xcode and your own free Apple ID,
 which Apple allows for personal use with these limits:
 
-- the app runs for **7 days**, then has to be renewed (how depends on the way chosen);
-- at most 3 such apps on a device, and 10 new app identifiers a week.
+- the app runs for **7 days**; then run the install command again;
+- at most 3 such apps on a device.
 
-On the iPad, each of them needs **Developer Mode** (Settings → Privacy & Security → Developer Mode,
-the iPad restarts) and, after the first install, your Apple ID **trusted** under Settings → General →
-VPN & Device Management.
+## Once
 
-| Way | Computer | Renewing every 7 days | Checked by this project |
-| --- | --- | --- | --- |
-| [Xcode](#xcode-on-your-own-mac) | a Mac | run one command again, iPad on the cable | yes, on an iPad Air with iPadOS 26 |
-| [iloader](#iloader) | Mac, Windows or Linux | import the file again, iPad on the cable | no |
-| [SideStore](#sidestore) | any, once, to set it up | on the iPad itself, over Wi-Fi | no |
-| [AltStore Classic or Sideloadly](#altstore-classic-and-sideloadly) | Mac or Windows | from the computer, over Wi-Fi or cable | no |
-
-The app file for the last three is `FLXPad.ipa` from the latest
-[release](https://github.com/akaashdash/flx-pad/releases/latest). It is unsigned: the tool signs it.
-
-## Xcode on your own Mac
-
-Nothing but Apple's own tools and this repository.
-
-1. Install Xcode from the App Store, open it once, and add your Apple ID under Xcode → Settings →
-   Accounts. There, choose **Manage Certificates → + → Apple Development**.
-2. Install [Homebrew](https://brew.sh), then `brew install xcodegen`.
-3. Clone this repository, plug in the iPad, unlock it and tap Trust.
-4. From the repository's folder:
+1. Install **Xcode** from the App Store and open it once. Under Xcode → Settings → Accounts, add your
+   Apple ID, then choose **Manage Certificates → + → Apple Development**.
+2. Install [Homebrew](https://brew.sh), then:
 
    ```sh
-   tools/install_on_ipad.sh
+   brew install xcodegen uv
    ```
 
-   The first time, the Mac asks for its login password several times (answer Always Allow), and the
-   app will not open until your Apple ID is trusted on the iPad (see the top). Run it again then.
-5. Every 7 days, plug the iPad in and run the same command.
+3. Install [Mixxx](https://mixxx.org) 2.6 or later, open it once and quit it.
+4. Clone this repository:
 
-## iloader
+   ```sh
+   git clone https://github.com/akaashdash/flx-pad.git && cd flx-pad
+   ```
 
-[iloader](https://github.com/nab138/iloader) is an open-source program for Mac, Windows and Linux
-that signs an app file with your Apple ID and puts it on a connected device. Use its **Import any
-IPA** with `FLXPad.ipa`; do the same again every 7 days. On Windows it needs Apple's iTunes
-(from apple.com, not the Microsoft Store) to reach the iPad.
+5. Plug the iPad into the Mac, unlock it and tap **Trust**.
+6. On the iPad, switch on **Developer Mode**: Settings → Privacy & Security → Developer Mode. The
+   iPad restarts. (The switch only appears once the iPad has been connected to a Mac with Xcode.)
 
-## SideStore
+## Install
 
-[SideStore](https://sidestore.io) is an app store that lives on the iPad and renews its apps there,
-with no computer after the first set-up. It is the most convenient once it runs and the most
-fiddly to get running; it counts as one of the 3 apps.
+From the repository's folder, with the iPad on the cable and unlocked:
 
-- **Set-up:** follow [SideStore's own guide](https://docs.sidestore.io/docs/installation/install),
-  which changes often. In short: iloader on a computer installs SideStore, and a VPN app on the iPad
-  (WireGuard with SideStore's configuration) lets it talk to the iPad's own install service.
-- **Add FLX-Pad:** in SideStore, add this source, then install FLX-Pad from it. Updates then appear
-  in SideStore.
+```sh
+tools/setup.sh
+```
 
-  ```
-  https://github.com/akaashdash/flx-pad/releases/latest/download/source.json
-  ```
+It checks that everything above is there and says what is missing, builds the app and puts it on the
+iPad, copies the mappings into Mixxx, and tells you the two things only you can do:
 
-  Or open `FLXPad.ipa` with the **+** at the top of My Apps.
-- **State at the end of December 2026:** SideStore's issue tracker has many reports since late
-  November of its Apple ID sign-in failing (errors -20970 and -29004), without an official fix yet.
-  Without the sign-in nothing can be installed or renewed. Check
-  [its issues](https://github.com/SideStore/SideStore/issues) before spending time on it.
-- **Your Apple ID:** SideStore's documentation recommends a separate Apple ID made for this purpose,
-  because shared sign-in helper servers have led to locked accounts before. The same advice is
-  sensible for iloader, AltStore and Sideloadly.
+- **The first time,** the Mac asks for its login password several times while signing: answer
+  **Always Allow**. The app will then not open until your Apple ID is trusted on the iPad:
+  Settings → General → VPN & Device Management → your Apple ID → Trust. Run `tools/setup.sh` again.
+- **Each time the iPad is plugged in,** if Mixxx does not list it: open **Audio MIDI Setup** on the
+  Mac, choose Window → Show Audio Devices and click **Enable** under the iPad.
 
-## AltStore Classic and Sideloadly
+Then open Mixxx on the iPad with a mapping of your choice:
 
-Both install and renew from a program on a Mac or Windows PC, over Wi-Fi or the cable:
-[AltStore Classic](https://altstore.io) (open source; it reads the same source address as SideStore)
-and [Sideloadly](https://sideloadly.io) (free, not open source). Follow their own guides and give
-them `FLXPad.ipa`.
+```sh
+uv run --no-project tools/link_ipad.py rekordbox     # or built-in, or extended
+```
 
-## After installing
+## Every 7 days
 
-Continue with step 2 of [the README](../README.md#set-it-up): the Mixxx mappings, the cable, and the
-iPad settings worth changing.
+Plug the iPad in and run `tools/install_on_ipad.sh` (or `tools/setup.sh`) again.
+
+## The parts, if you want them one at a time
+
+| Command | What it does |
+| --- | --- |
+| `tools/install_on_ipad.sh` | builds the app and installs it on the connected iPad |
+| `sh tools/install_mappings.sh` | copies the three mappings into Mixxx (quit Mixxx first) |
+| `uv run --no-project tools/link_ipad.py <mapping>` | selects a mapping for the iPad in Mixxx and opens Mixxx with two tracks |

@@ -1,7 +1,7 @@
 # FLX-Pad
 
-A multitouch DJ controller for iPad that sends **the same MIDI messages as a Pioneer DDJ-FLX4** to a computer,
-over a USB cable or Wi-Fi. Mixxx's own FLX4 mapping works with it as is, stems included, and this project adds
+A multitouch DJ controller for iPad that sends **the same MIDI messages as a Pioneer DDJ-FLX4** to a Mac
+over the USB cable. Mixxx's own FLX4 mapping works with it as is, stems included, and this project adds
 two more mappings: one that behaves like rekordbox, and ElHanko's extended one.
 
 It is for learning the board without owning one: the layout, the pads (blank, as on the FLX4), the SHIFT
@@ -11,32 +11,25 @@ This is a fork of [Mathr81/flx-pad](https://github.com/Mathr81/flx-pad), transla
 
 ## What you need
 
-- An iPad with iPadOS 16 or later (tested on an iPad Air with iPadOS 26).
-- A Mac with [Mixxx](https://mixxx.org) 2.6 or later, and the iPad's USB cable. (Windows and Linux can
-  be reached over Wi-Fi; that route is not tested here.)
-- A free Apple ID. No paid developer account.
+- An iPad with iPadOS 16 or later (tested on an iPad Air with iPadOS 26) and its USB cable.
+- A Mac with Xcode and [Mixxx](https://mixxx.org) 2.6 or later.
+- A free Apple ID. No paid developer account, and nothing from outside Apple's own tools.
 
 ## Set it up
 
-1. **Put the app on the iPad**: [docs/INSTALL.md](docs/INSTALL.md) has every way, free ones first
-   (SideStore, or Xcode on your own Mac).
-2. **Put the mappings into Mixxx.** Quit Mixxx, then from a clone of this repository, or from
-   `FLXPad-mappings.zip` of the latest [release](https://github.com/akaashdash/flx-pad/releases/latest), unpacked:
+[docs/INSTALL.md](docs/INSTALL.md) has every step. In short, with the iPad on the cable:
 
-   ```sh
-   sh tools/install_mappings.sh
-   ```
+```sh
+git clone https://github.com/akaashdash/flx-pad.git && cd flx-pad
+tools/setup.sh                                        # the app onto the iPad, the mappings into Mixxx
+uv run --no-project tools/link_ipad.py rekordbox      # Mixxx, with the iPad on that mapping
+```
 
-3. **Connect the iPad** by cable and open FLX-Pad on it. On the Mac open **Audio MIDI Setup**, choose
-   **Window → Show Audio Devices** and click **Enable** under the iPad. If Mixxx does not list the iPad
-   after it was unplugged, click Enable again.
-4. **Open Mixxx**: Preferences → Controllers → **iPad** → tick **Enabled** and choose a mapping:
-   **Pioneer DDJ-FLX4** (Mixxx's own), **FLX-Pad rekordbox-style** or **FLX-Pad Extended**. Set the switch at
-   the top of the app to the same one. Preferences → Sound Hardware: choose your audio output.
-   The dot at the top of the app turns green once Mixxx answers.
+Between the two, in **Audio MIDI Setup** on the Mac: **Window → Show Audio Devices**, and **Enable** under
+the iPad. The dot at the top of the app turns green once Mixxx answers. Set the switch at the top of the
+app to the mapping chosen in Mixxx (Preferences → Controllers → **iPad**).
 
-With the repository cloned, `uv run --no-project tools/link_ipad.py rekordbox` does step 4 and opens Mixxx
-with two tracks loaded.
+With a free Apple ID the app runs for 7 days; `tools/install_on_ipad.sh` renews it.
 
 ### Settings on the iPad worth changing
 
@@ -44,14 +37,11 @@ with two tracks loaded.
   fingers moving together (four faders, say) as its own gesture and the app shrinks away.
 - **Guided Access** (Settings → Accessibility) keeps the Dock from rising over the board when a hand
   slips in from the bottom edge.
-- On first launch the app asks for the **local network**: allow it (Wi-Fi MIDI needs it).
 
-### Other links
+### Wi-Fi
 
-- **Wi-Fi to a Mac:** in Audio MIDI Setup, open **Window → Show MIDI Studio → Network**, then connect to the iPad.
-- **Wi-Fi to a Windows PC:** install **rtpMIDI** (Tobias Erichsen, free). In rtpMIDI: "My Sessions" → **+** →
-  tick the session; start FLX-Pad; the iPad appears under "Directory" → select it → **Connect**.
-  The iPad and the PC must be on the same Wi-Fi (preferably 5 GHz).
+The app also offers itself as a network MIDI device (in Audio MIDI Setup: Window → Show MIDI Studio →
+Network), which is why it asks for the local network on first launch. That link is not tested here.
 
 ## The three mappings
 
@@ -71,7 +61,7 @@ Mixxx does not separate tracks live: it reads **`.stem.mp4`** files that you pre
 ## rekordbox
 
 On the **free** plan, rekordbox only accepts Pioneer "Hardware Unlock" devices in PERFORMANCE mode. FLX-Pad does not circumvent this.
-On the **Core** plan or higher: Preferences → Controller → MIDI → choose the rtpMIDI port → **MIDI LEARN** to assign the controls.
+On the **Core** plan or higher: Preferences → Controller → MIDI → choose the iPad → **MIDI LEARN** to assign the controls.
 
 ## Gestures
 
@@ -118,9 +108,6 @@ brew install xcodegen && xcodegen generate && open FLXPad.xcodeproj
   was measured there.
 - [docs/FLX4-REFERENCE.md](docs/FLX4-REFERENCE.md): the board's controls and MIDI, from AlphaTheta's documents.
 - `tools/`: the test runners, the mapping builder and installer, the simulator bridge.
-
-Each push to `main` publishes a `v0.1.<n>` release with the app (`FLXPad.ipa`, unsigned), the SideStore
-source (`source.json`) and the mappings (`FLXPad-mappings.zip`).
 
 ## Licence
 

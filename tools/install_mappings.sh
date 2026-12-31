@@ -4,7 +4,6 @@
 #   sh tools/install_mappings.sh [--chains]
 #
 # --chains also copies the effect chain presets that Extended's Beat FX needs.
-# Works from a clone of the repository and from the unpacked FLXPad-mappings.zip of a release.
 # Finds Mixxx's folder on macOS (App Store-style sandbox or not) and on Linux; MIXXX_SETTINGS
 # names another one. On Windows, copy the files of mappings/dist by hand into
 # %LOCALAPPDATA%\Mixxx\controllers.
