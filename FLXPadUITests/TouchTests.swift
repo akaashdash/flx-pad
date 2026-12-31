@@ -321,6 +321,46 @@ final class TouchTests: AppTestCase {
         assertNothingStuck()
     }
 
+    /// Three fingers swiping sideways or pinching are iPadOS's undo, copy and paste. On the pads
+    /// they are three pads played: each sounds, each stops, and the app stays as it is.
+    func testThreeFingersSwipingAndPinchingAreJustPads() {
+        let left = CGVector(dx: 0.2, dy: 0.5), right = CGVector(dx: 0.8, dy: 0.5), mid = CGVector(dx: 0.5, dy: 0.5)
+        let pads = ["d1.pad1", "d1.pad2", "d1.pad3"], keys = ["97 00", "97 01", "97 02"]
+        for (name, fingers) in [
+            ("swipe left", pads.map { slide($0, 0, 0.25, from: right, to: left) }),
+            ("swipe right", pads.map { slide($0, 0, 0.25, from: left, to: right) }),
+            ("pinch", [slide("d1.pad1", 0, 0.3, from: left, to: right), slide("d1.pad2", 0, 0.3, from: mid, to: mid),
+                       slide("d1.pad3", 0, 0.3, from: right, to: left)]),
+        ] {
+            let got = play(fingers, expecting: 6)
+            XCTAssertEqual(got.filter { $0.hasSuffix("7F") }.sorted(), keys.map { "\($0) 7F" }, "three fingers, \(name): pressed")
+            XCTAssertEqual(got.filter { $0.hasSuffix("00") }.sorted(), keys.map { "\($0) 00" }, "three fingers, \(name): released")
+            XCTAssertEqual(app.state, .runningForeground, "three fingers, \(name)")
+            XCTAssertEqual(app.windows.firstMatch.frame, app.frame, "three fingers, \(name): the app shrank")
+        }
+        assertNothingStuck()
+    }
+
+    /// One swipe in from the bottom edge, as a hand resting on the pads slips. The app asks iPadOS
+    /// to wait for a second swipe, and it does stay open and full screen. But on an iPad (26.0.1)
+    /// the Dock still rises over the bottom middle of the board, and the next touch there goes to
+    /// the Dock: seen with PLAY of deck 2. No app can stop that; Guided Access can. A touch
+    /// elsewhere sends the Dock away, after which every control works again.
+    func testOneSwipeFromTheBottomEdgeStaysInTheApp() {
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let size = app.frame.size
+        origin.withOffset(CGVector(dx: size.width * 0.3, dy: size.height - 1))
+            .press(forDuration: 0.02, thenDragTo: origin.withOffset(CGVector(dx: size.width * 0.3, dy: size.height * 0.75)),
+                   withVelocity: .fast, thenHoldForDuration: 0)
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(app.state, .runningForeground, "one swipe from the bottom edge left the app")
+        XCTAssertEqual(app.windows.firstMatch.frame, app.frame, "one swipe from the bottom edge shrank the app")
+        tap("d1.jog")  // sends the Dock away, if it rose
+        Thread.sleep(forTimeInterval: 1)
+        _ = bridge.drain()
+        assertNothingStuck()
+    }
+
     /// Four and five fingers moving together are also iPadOS's own gestures: a swipe up goes to the
     /// home screen, a pinch closes the app. The four faders pushed up at once, then five fingers
     /// drawn together on faders, must stay with the app and move every control.
