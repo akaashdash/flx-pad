@@ -209,7 +209,7 @@ def start_bridge() -> subprocess.Popen | None:
 
 
 DEVELOPER = "/Applications/Xcode.app/Contents/Developer"
-APP = "io.github.mathr81.flxpad"
+APP = "io.github.akaashdash.flxpad"
 SIMULATOR = "platform=iOS Simulator,name=iPad (A16)"
 
 

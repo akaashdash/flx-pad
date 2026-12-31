@@ -3,15 +3,17 @@
 A multitouch DJ controller for iPad that sends **the same MIDI messages as a Pioneer DDJ-FLX4** over Wi-Fi (RTP-MIDI).
 The MIDI table comes from Mixxx's official mapping (`res/controllers/Pioneer-DDJ-FLX4.midi.xml`), so Mixxx's FLX4 mapping works as is, stems included.
 
+This is a fork of [Mathr81/flx-pad](https://github.com/Mathr81/flx-pad), translated to English and extended.
+
 ## Install the app (SideStore)
 
 **Recommended: the source**, which delivers updates directly in SideStore. In SideStore → Sources → **+**, paste:
 
 ```
-https://github.com/Mathr81/flx-pad/releases/latest/download/source.json
+https://github.com/akaashdash/flx-pad/releases/latest/download/source.json
 ```
 
-Otherwise, download `FLXPad.ipa` from the latest [release](https://github.com/Mathr81/flx-pad/releases/latest) and open it with SideStore.
+Otherwise, download `FLXPad.ipa` from the latest [release](https://github.com/akaashdash/flx-pad/releases/latest) and open it with SideStore.
 
 Each push to `main` publishes a `v0.1.<n>` release with the IPA and `source.json`.
 

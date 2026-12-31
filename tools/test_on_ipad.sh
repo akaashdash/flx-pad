@@ -21,8 +21,6 @@
 # - MappingTests is left out, because it reads the mapping files from this Mac's disk;
 # - BridgeTests is left out, because it needs tools/bridge.swift, which is for the simulator;
 # - TimingTests' limits were set for the simulator and should pass with room to spare;
-# - another team may be refused the bundle ids under io.github.mathr81 (bundleIdPrefix in
-#   project.yml): put your own prefix there;
 # - iPadOS's own four and five finger gestures (Settings > Multitasking & Gestures) may take the
 #   touches of the tests that hold many pads: switch them off, as for playing.
 set -euo pipefail

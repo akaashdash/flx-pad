@@ -1,13 +1,13 @@
 # AltStore / SideStore source; fields for both the 2.x format (versions, appPermissions) and the legacy one.
 {
   name: "FLX-Pad",
-  identifier: "io.github.mathr81.flxpad.source",
+  identifier: "io.github.akaashdash.flxpad.source",
   sourceURL: "https://github.com/\($repo)/releases/latest/download/source.json",
   iconURL: $icon,
   apps: [{
     name: "FLX-Pad",
-    bundleIdentifier: "io.github.mathr81.flxpad",
-    developerName: "Mathr81",
+    bundleIdentifier: "io.github.akaashdash.flxpad",
+    developerName: "akaashdash",
     subtitle: "DDJ-FLX4-style DJ controller over Wi-Fi",
     localizedDescription: "Multitouch DJ controller for iPad that sends the MIDI messages of a Pioneer DDJ-FLX4 over rtpMIDI. Works with Mixxx's DDJ-FLX4 mapping.",
     iconURL: $icon,
