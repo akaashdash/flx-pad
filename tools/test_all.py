@@ -85,28 +85,41 @@ def run(*command: str) -> int:
     return subprocess.run(command, cwd=ROOT).returncode
 
 
+def own_mixxx() -> list[int]:
+    """The user's Mixxx (or the one a serial run opened): never a test copy with its own settings."""
+    listed = subprocess.run(
+        ["ps", "-axo", "pid=,command="], capture_output=True, text=True
+    ).stdout
+    found = re.findall(r"(?m)^\s*(\d+) \S*/MacOS/Mixxx\b(.*)$", listed)
+    return [int(pid) for pid, arguments in found if "--settings-path" not in arguments]
+
+
 def mixxx_running() -> bool:
-    return subprocess.run(["pgrep", "-x", "Mixxx"], capture_output=True).returncode == 0
+    return bool(own_mixxx())
+
+
+def apple_event(pid: int, action: str) -> None:
+    """Asks one Mixxx process, by id. By name, the request could reach a test copy that is busy."""
+    script = f'ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}).{action}'
+    subprocess.run(["osascript", "-l", "JavaScript", "-e", script], capture_output=True)
 
 
 def quit_mixxx() -> None:
-    if not mixxx_running():
-        return
-    for second in range(60):
-        if not mixxx_running():
+    """Closes Mixxx politely. If a deck is playing it asks "Exit Mixxx?" and waits for a click
+    nobody will make, so after a short wait it is ended instead."""
+    for wait, action in ((12, "terminate"), (12, "terminate"), (5, None)):
+        for pid in own_mixxx():
+            if action:
+                apple_event(pid, action)
+            else:
+                print("Mixxx was waiting at a question, so it was ended.", flush=True)
+                os.kill(pid, signal.SIGTERM)
+        for _ in range(wait):
+            if not own_mixxx():
+                time.sleep(1)
+                return
             time.sleep(1)
-            return
-        if (
-            second % 8 == 0
-        ):  # a request made while Mixxx is still starting is ignored, so ask again
-            subprocess.run(
-                ["osascript", "-e", 'tell application "Mixxx" to quit'],
-                capture_output=True,
-            )
-        time.sleep(1)
-    sys.exit(
-        "Mixxx did not close. It may be asking to confirm, for example because a deck is playing."
-    )
+    sys.exit("Mixxx did not close.")
 
 
 def select_mapping(path: str, config: Path = CONFIG, device: str = DEVICE) -> None:
@@ -229,9 +242,8 @@ def open_mixxx(mapping: str, tracks: list[Path]) -> None:
     SOUND.write_text(SPEAKERS, encoding="utf-8")
     subprocess.run(["open", "-a", "Mixxx", "--args", *map(str, tracks)], check=True)
     time.sleep(8)
-    subprocess.run(
-        ["osascript", "-e", 'tell application "Mixxx" to activate'], capture_output=True
-    )
+    for pid in own_mixxx():
+        apple_event(pid, "activateWithOptions(1 << 1)")
 
 
 def prepare_settings(settings: Path = SETTINGS) -> None:
