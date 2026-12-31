@@ -1,5 +1,7 @@
 """Stem pads and the stem side of the EQ knobs, with a stem track on both decks."""
 
+import time
+
 from mixxx import DECKS, Deck, Mixxx, check, held, shift, stop
 
 STEMS = True
@@ -211,7 +213,13 @@ def fx_pads(m: Mixxx, mapping: str) -> None:
                     break
                 with shift(m, d):
                     m.press(d.shift_pad, pad)
-                if effects(m, d)[i][1] == was_at:
+                for _ in range(
+                    15
+                ):  # on a busy machine Mixxx can take a moment to load the next one
+                    if effects(m, d)[i][1] != was_at:
+                        break
+                    time.sleep(0.1)
+                else:
                     break  # stuck, which the check below reports
             if effects(m, d)[i][0] != was:
                 m.press(d.pad, pad)
