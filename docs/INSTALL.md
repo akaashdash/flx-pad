@@ -25,13 +25,13 @@ The app file for the last three is `FLXPad.ipa` from the latest
 Nothing but Apple's own tools and this repository.
 
 1. Install Xcode from the App Store, open it once, and add your Apple ID under Xcode → Settings →
-   Accounts. Note the ten-character team id of your Personal Team there.
+   Accounts. There, choose **Manage Certificates → + → Apple Development**.
 2. Install [Homebrew](https://brew.sh), then `brew install xcodegen`.
 3. Clone this repository, plug in the iPad, unlock it and tap Trust.
 4. From the repository's folder:
 
    ```sh
-   tools/install_on_ipad.sh <team id>
+   tools/install_on_ipad.sh
    ```
 
    The first time, the Mac asks for its login password several times (answer Always Allow), and the
