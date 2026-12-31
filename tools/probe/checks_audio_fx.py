@@ -186,6 +186,8 @@ def pad_effects(m: Mixxx, mapping: str) -> None:
 # What Extended's three slots hold for this check: effects that are plainly audible and unlike
 # each other.
 EFFECT_SLOTS = ("bitcrusher", "echo", "phaser")
+# Bit depth and downsampling, the echo's send, and the phaser's depth.
+SETTINGS_OF = {"bitcrusher": {1: 2.2, 2: 0.035}, "echo": {4: 0.8}, "phaser": {5: 0.9}}
 
 
 def extended_pads(m: Mixxx, mapping: str) -> None:
@@ -209,8 +211,14 @@ def extended_pads(m: Mixxx, mapping: str) -> None:
                 # Emptied first: what a Beat FX preset left in units 1 and 2 goes with it.
                 m.set(slot_name(unit, number), "loaded_effect", 0)
                 m.set(slot_name(unit, number), "loaded_effect", names.index(effect) + 1)
-                # A freshly loaded echo sends nothing and a bitcrusher crushes nothing.
-                m.set(slot_name(unit, number), "meta", 0.8)
+        # A freshly loaded echo sends nothing and a bitcrusher crushes nothing. Their settings are
+        # set themselves, once loading is over: the mapping's soft takeover on a slot's knob
+        # would swallow a jump of that.
+        time.sleep(1)
+        for unit in (1, 2, 3, 4):
+            for number, effect in enumerate(EFFECT_SLOTS, 1):
+                for parameter, value in SETTINGS_OF[effect].items():
+                    m.set(slot_name(unit, number), f"parameter{parameter}", value)
         for unit in (own, other):
             m.set(unit_name(unit), "mix", 1)
         time.sleep(0.3)
