@@ -11,7 +11,7 @@ class AppTestCase: XCTestCase {
     var bridge: FakeBridge!
     var app: XCUIApplication!
     /// Where every control is on the screen, read once per launch: the layout does not move.
-    private var frames: [String: CGRect] = [:]
+    private(set) var frames: [String: CGRect] = [:]
 
     /// SHIFT latches unless a class asks for the real, held button.
     var latchShift: Bool { true }

@@ -98,9 +98,15 @@ final class ButtonTests: AppTestCase {
         move("fx.ch2", true, false, fxOn: "94")
     }
 
-    /// iPadOS 26 shrinks an app into a window when the top of it is tapped twice, unless a control
-    /// is there. The top row of buttons is there, and each of them is pressed twice in a row often.
+    /// iPadOS 26 shrinks an app into a window when the top 32 points of it are tapped twice. From
+    /// 26.5 it leaves controls there alone; 26.0.1 does not, so the app keeps every control below
+    /// that strip. The top row of buttons is the nearest, and each is pressed twice in a row often.
     func testDoubleTapsInTheTopRowArePressesAndDoNotShrinkTheApp() {
+        if #available(iOS 26, *) {
+            let reaching = frames.filter { $0.value.height > 0 && $0.value.minY < 32 }.keys.sorted()
+            XCTAssertEqual(reaching, [], "controls in the window's title bar strip")
+            XCTAssertGreaterThan(frames.count, 70, "the controls were found")
+        }
         let row: [(name: String, note: String)] = [("loopIn", "10"), ("loopOut", "11"), ("reloop", "4D"),
                                                      ("callLeft", "51"), ("callRight", "53")]
         for (deck, status) in [(1, "90"), (2, "91")] {

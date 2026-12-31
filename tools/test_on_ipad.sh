@@ -16,11 +16,12 @@
 # - start the app once by hand and allow the local network, or that question covers the controls;
 # - lay the iPad flat in landscape, home button or USB port to the right, and keep hands off.
 #
-# Never run so far: no iPad was connected when this was written. What is expected to differ there:
+# First run on a real iPad (iPad Air, iPadOS 26.0.1): 31 December 2026. What differs there:
 # - the app sends to the real MIDI destinations too, so quit Mixxx or expect it to move;
 # - MappingTests is left out, because it reads the mapping files from this Mac's disk;
 # - BridgeTests is left out, because it needs tools/bridge.swift, which is for the simulator;
-# - TimingTests' limits were set for the simulator and should pass with room to spare;
+# - the first run asks for the Mac's login password several times, once per signed part: answer
+#   Always Allow;
 # - iPadOS's own four and five finger gestures (Settings > Multitasking & Gestures) may take the
 #   touches of the tests that hold many pads: switch them off, as for playing.
 set -euo pipefail

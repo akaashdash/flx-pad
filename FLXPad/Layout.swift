@@ -29,6 +29,14 @@ struct ContentView: View {
     @ObservedObject private var midi = MIDI.shared
     @AppStorage(Profile.key) private var profile = Profile.builtIn
 
+    /// iPadOS 26 treats the top 32 points of every app as its window's title bar: two quick taps
+    /// there shrink the app into a window, whatever is under them (measured on an iPad with
+    /// 26.0.1; no setting of the app switches it off). So no control reaches into that strip.
+    static let titleBar: CGFloat = {
+        if #available(iOS 26, *) { return 28 }
+        return 0
+    }()
+
     var body: some View {
         HStack(spacing: 10) {
             DeckView(deck: 0)
@@ -36,6 +44,7 @@ struct ContentView: View {
             DeckView(deck: 1)
         }
         .padding(10)
+        .padding(.top, ContentView.titleBar)
         .background(Color(white: 0.06).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .statusBarHidden()
