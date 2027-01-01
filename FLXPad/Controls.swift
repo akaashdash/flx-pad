@@ -1,11 +1,23 @@
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
-/// Base for every control: each one is its own UIView, so UIKit hands each finger
+/// Base for every control: each one is its own view, so UIKit hands each finger
 /// to the control it landed on and several controls can be played at once.
-class ControlView: UIView {
+///
+/// A UIControl, although it uses none of its target-action: iPadOS 26 takes a double tap on a plain
+/// view near the top of the screen for one on the window's title bar, and shrinks the app into a
+/// window (and swallows the second tap). It leaves controls alone.
+class ControlView: UIControl {
     let label: String
     /// The incoming MIDI key this control displays (LED / meter); nil = none.
     var led: () -> UInt16? = { nil }
+    /// True while the current profile's mapping ignores this control.
+    var dimmed: () -> Bool = { false }
+
+    override var accessibilityValue: String? {
+        get { ledOn ? "lit" : "off" }
+        set {}
+    }
 
     init(label: String) {
         self.label = label
@@ -19,7 +31,18 @@ class ControlView: UIView {
 
     @objc private func ledChanged(_ n: Notification) {
         if let key = n.object as? UInt16, key != led() { return }
+        alpha = dimmed() ? 0.35 : 1
         setNeedsDisplay()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        alpha = dimmed() ? 0.35 : 1
+#if DEBUG
+        if MIDI.timesTouches, let window, !(window.gestureRecognizers ?? []).contains(where: { $0 is TouchClock }) {
+            window.addGestureRecognizer(TouchClock())
+        }
+#endif
     }
 
     var ledOn: Bool { led().map { MIDI.shared.value($0) > 0 } ?? false }
@@ -37,15 +60,52 @@ class ControlView: UIView {
     }
 }
 
+#if DEBUG
+/// Test only: sees every touch just before its control does and notes when it happened, so that
+/// MIDI can report the delay from touch to message. It never recognises anything.
+final class TouchClock: UIGestureRecognizer {
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+    }
+
+    private func note(_ touches: Set<UITouch>) {
+        MIDI.shared.touchTime = touches.map(\.timestamp).max()
+        DispatchQueue.main.async { MIDI.shared.touchTime = nil } // after the controls have handled it
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { note(touches) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { note(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { note(touches) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { note(touches) }
+}
+#endif
+
 /// Button / pad. Momentary by default; `latching` toggles on each tap.
 final class PadView: ControlView {
     private let color: UIColor
     private let latching: Bool
     private let lit: () -> Bool
     private let title: (() -> String)?
+    /// While true the light is on without a MIDI value above zero.
+    var steady: () -> Bool = { false }
+    /// The SHIFT function printed under the button.
+    var shiftTitle: (() -> String)?
+    /// While true the light blinks instead of staying on.
+    var blinking: () -> Bool = { false } { didSet { startBlinkTimer() } }
+    private var blinkTimer: Timer?
+    private var blinkOn: Bool { Int(CACurrentMediaTime() * 2) % 2 == 0 }
     private let onChange: (Bool) -> Void
+    override var accessibilityValue: String? {
+        get { blinking() ? "blinking" : latched || lit() || steady() || ledOn ? "lit" : "off" }
+        set {}
+    }
+
     private var down = false { didSet { setNeedsDisplay() } }
     private var latched = false
+    /// Fingers resting on it: like a real button it is pressed by the first and let go by the last.
+    private var fingers = 0
 
     init(_ label: String, color: UIColor, latching: Bool = false, lit: @escaping () -> Bool = { false },
          title: (() -> String)? = nil, onChange: @escaping (Bool) -> Void) {
@@ -55,25 +115,44 @@ final class PadView: ControlView {
         self.title = title
         self.onChange = onChange
         super.init(label: label)
+        isMultipleTouchEnabled = true
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    deinit { blinkTimer?.invalidate() }
+
+    private func startBlinkTimer() {
+        blinkTimer?.invalidate()
+        var shown = true
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = !self.blinking() || self.blinkOn
+            if now != shown { shown = now; self.setNeedsDisplay() }
+        }
+        RunLoop.main.add(timer, forMode: .common) // keeps blinking while a finger is down
+        blinkTimer = timer
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        fingers += touches.count
+        guard fingers == touches.count else { return } // already pressed
         down = true
         if latching { latched.toggle(); onChange(latched) } else { onChange(true) }
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { release() }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { release() }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { release(touches.count) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { release(touches.count) }
 
-    private func release() {
+    private func release(_ lifted: Int) {
+        fingers = max(fingers - lifted, 0)
+        guard fingers == 0, down else { return }
         down = false
         if !latching { onChange(false) }
     }
 
     override func draw(_ rect: CGRect) {
-        let on = latched || lit() || ledOn
+        let on = blinking() ? blinkOn : latched || lit() || steady() || ledOn
         let r = bounds.insetBy(dx: 1.5, dy: 1.5)
         let path = UIBezierPath(roundedRect: r, cornerRadius: 7)
         (on ? color : color.withAlphaComponent(down ? 0.4 : 0.14)).setFill()
@@ -81,7 +160,15 @@ final class PadView: ControlView {
         path.lineWidth = down ? 2.5 : 1
         (down ? UIColor.white : color.withAlphaComponent(0.7)).setStroke()
         path.stroke()
-        drawText(title?() ?? label, in: r.insetBy(dx: 3, dy: 2), color: on ? .black : .white)
+        let text = on ? UIColor.black : .white
+        guard let shiftTitle else {
+            drawText(title?() ?? label, in: r.insetBy(dx: 3, dy: 2), color: text)
+            return
+        }
+        let inner = r.insetBy(dx: 3, dy: 3)
+        let (top, bottom) = inner.divided(atDistance: inner.height * 0.55, from: .minYEdge)
+        drawText(title?() ?? label, in: top, color: text)
+        drawText(shiftTitle(), in: bottom, size: 9, color: text)
     }
 }
 
@@ -100,9 +187,17 @@ class ValueView: ControlView {
         self.detent = center
         self.onChange = onChange
         super.init(label: label)
+        NotificationCenter.default.addObserver(self, selector: #selector(resend), name: .resendPositions, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func resend() { onChange(value) }
+
+    override var accessibilityValue: String? {
+        get { String(format: "%.2f", value) }
+        set {}
+    }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = touches.first else { return }
@@ -116,6 +211,9 @@ class ValueView: ControlView {
         last = p
         set(value + Double(d / max(dragLength, 1)))
     }
+
+    /// The finger can lift a little away from its last move, and that last bit counts.
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { touchesMoved(touches, with: event) }
 
     private func set(_ v: Double) {
         let v = min(max(v, 0), 1)
@@ -232,7 +330,8 @@ final class JogView: ControlView {
         let shift = decks[deck].shift
         if d < radius * platter {
             let note = shift ? FLX4.jogTouch.shifted : FLX4.jogTouch.note
-            active = (shift ? FLX4.jogSearch : FLX4.jogPlatter, note)
+            let vinylMode = MIDI.shared.received(ledKey(FLX4.deckNote(deck), FLX4.vinylMode))
+            active = (FLX4.platterCC(shift: shift, vinylMode: vinylMode), note)
             MIDI.shared.note(FLX4.deckNote(deck), note, true)
         } else {
             active = (FLX4.jogSide, nil)
@@ -339,16 +438,22 @@ final class EncoderView: ControlView {
     }
 }
 
-/// Channel level meter fed by the software (CC 0x02 on the deck channel).
+/// Channel level meter fed by the software (CC 0x02 on the deck channel): five steps, as on the board.
 final class MeterView: ControlView {
+    private var segments: Int { FLX4.meterSegments(led().map { MIDI.shared.value($0) } ?? 0) }
+
+    /// The number of lit steps, for the UI tests.
+    override var accessibilityValue: String? {
+        get { segments == 0 ? "off" : String(segments) }
+        set {}
+    }
+
     override func draw(_ rect: CGRect) {
-        let level = CGFloat(led().map { MIDI.shared.value($0) } ?? 0) / 127
-        let n = 12, gap: CGFloat = 2
+        let colors: [UIColor] = [.systemGreen, .systemGreen, .systemOrange, .systemOrange, .systemRed]
+        let n = colors.count, gap: CGFloat = 2, lit = segments
         let h = (bounds.height - gap * CGFloat(n - 1)) / CGFloat(n)
-        for i in 0..<n {
-            let on = CGFloat(i + 1) / CGFloat(n) <= level + 0.001
-            let color: UIColor = i >= n - 2 ? .systemRed : i >= n - 4 ? .systemYellow : .systemGreen
-            (on ? color : color.withAlphaComponent(0.15)).setFill()
+        for (i, color) in colors.enumerated() {
+            (i < lit ? color : color.withAlphaComponent(0.15)).setFill()
             UIBezierPath(rect: CGRect(x: 0, y: bounds.height - CGFloat(i + 1) * (h + gap) + gap, width: bounds.width, height: h)).fill()
         }
     }

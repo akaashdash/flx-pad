@@ -1,0 +1,41 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Test the mappings
+        run: |
+          node --test mappings/tests/*.test.cjs
+          python3 tools/build_mappings.py
+          git diff --exit-code mappings/dist   # dist is what users install: it must be built from the sources
+
+      # The app's logic. The touch tests (FLXPadUITests) and the tests against Mixxx need a screen,
+      # Mixxx or a real iPad: tools/test_all.py and tools/test_on_ipad.sh run them (docs/TESTING.md).
+      - name: Test the app
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -m1 iPad | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
+          xcodebuild test -quiet -project FLXPad.xcodeproj -scheme FLXPad -destination "id=$UDID" \
+            -only-testing:FLXPadTests -skip-testing:FLXPadTests/MappingTests
+
+      - name: Build the app for an iPad, unsigned
+        run: |
+          xcodebuild build -quiet -project FLXPad.xcodeproj -scheme FLXPad -configuration Release \
+            -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
