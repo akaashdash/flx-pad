@@ -5,7 +5,7 @@
 #   tools/test_on_ipad.sh <signing team id> [device id]
 #
 # The team id is the ten characters under Membership on developer.apple.com (a free personal team
-# works). Without a device id the first connected iPad is used; `xcrun xctrace list devices`
+# works). Without a device id the first connected iPad is used; `xcrun devicectl list devices`
 # lists them.
 #
 # Before the first run:
@@ -38,9 +38,17 @@ cd "${0:A:h}/.."
 
 device=${2:-}
 if [[ -z $device ]]; then
-  # "Name (OS version) (identifier)", real devices first, simulators after their own heading.
-  device=$(xcrun xctrace list devices 2>/dev/null | sed -n '/^== Devices ==/,/^== /p' \
-    | grep -i ipad | head -1 | sed -E 's/.*\(([0-9A-Fa-f-]+)\)[[:space:]]*$/\1/' || true)
+  # The first paired iPad that Xcode's device service can reach, by cable or network.
+  list=$(mktemp)
+  xcrun devicectl list devices --json-output "$list" > /dev/null 2>&1 || true
+  device=$(plutil -extract result.devices json -o - "$list" 2>/dev/null | python3 -c '
+import json, sys
+for d in json.load(sys.stdin):
+    c, h = d.get("connectionProperties", {}), d.get("hardwareProperties", {})
+    if h.get("deviceType") == "iPad" and c.get("pairingState") == "paired" and c.get("tunnelState") != "unavailable":
+        print(h["udid"]); break
+' 2>/dev/null || true)
+  rm -f "$list"
 fi
 if [[ -z $device ]]; then
   echo "No iPad is connected. Connect one, unlock it and trust this Mac." >&2
